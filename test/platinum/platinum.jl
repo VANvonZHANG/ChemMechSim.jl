@@ -1,8 +1,25 @@
 # Adapter for the 24 Pt surface reactions in Cantera 3.2 ptcombust.yaml.
 # Only gas mechanism data and polynomial coefficients enter the model.
 using ChemMechSim, ChemMechSim.Interfaces, Test, YAML
-using SciMLBase: ODEProblem, solve, successful_retcode
+using SciMLBase: solve, successful_retcode
 using Sundials: CVODE_BDF
+
+struct PtReverse{L<:SurfaceMassAction} <: InterfaceRate
+    forward::L
+    delta::NASA7
+    id::Symbol
+end
+
+Interfaces.dependencies(law::PtReverse) = dependencies(law.forward)
+Interfaces.rate_basis(::PtReverse) = :area
+ChemMechSim.needs_T(::PtReverse) = true
+Interfaces._reaction_orders(id, law::PtReverse, lhs, orders) =
+    Interfaces._reaction_orders(id, law.forward, lhs, orders)
+
+function Interfaces.evaluate(law::PtReverse, view)
+    Δg = ChemMechSim._g_over_RT(law.delta, view.temperature, law.id, (; coeff_cache=Dict()))
+    return evaluate(law.forward, view) * exp(Δg)
+end
 
 function nasa(th)
     @assert th["model"]=="NASA7"
@@ -19,7 +36,7 @@ function parse_side(str, refs)
     end
     return side
 end
-function assemble(mech)
+function assemble(mech, energy_mode)
     a=100.0
     y=YAML.load_file("ptcombust.yaml")
     @assert y["units"]==Dict("length"=>"cm", "quantity"=>"mol", "activation-energy"=>"J/mol")
@@ -37,7 +54,6 @@ function assemble(mech)
         gh[refs[name]]=nasa(sp["thermo"])
     end
     steps=InterfaceReaction[]
-    diff=ChemMechSim.NASA7[]
     for (i, rx) in enumerate(y["reactions"])
         eq=rx["equation"]
         rev=occursin("<=>", eq)
@@ -68,12 +84,9 @@ function assemble(mech)
                     7,
                 )
             end
-            push!(
-                diff,
-                ChemMechSim.NASA7(delta(:low_coeffs), delta(:high_coeffs), 300.0, 1000.0, 3000.0),
-            )
-            # The reverse prefactor is updated with exp(ΔG°/RT) at each RHS call.
-            push!(steps, InterfaceReaction(Symbol("R", i), rhs, lhs, law))
+            th=NASA7(delta(:low_coeffs), delta(:high_coeffs), 300.0, 1000.0, 3000.0)
+            reverse=PtReverse(law, th, Symbol("PtReverse", i))
+            push!(steps, InterfaceReaction(Symbol("R", i), rhs, lhs, reverse))
         end
     end
     @assert (length(gases), length(mech.reactions), length(surface), length(steps))==(
@@ -81,37 +94,12 @@ function assemble(mech)
     )
     chem=Interface(:Pt_surf; adjacent=(phase,), surface=pt, reactions=steps)
     inst=InterfaceInstance(:wall, chem; area_per_volume=a)
-    model=couple(phase, [inst]; checks=true, site_balance=:eliminate)
-    rev=[interface_parameter(inst, :A; step_id=Symbol("R", i)) for i in 12:14]
-    @assert length(diff)==length(rev)
-    ig=[state_index(extract_system(model), n) for n in gases]
+    model=couple(phase, [inst]; energy=energy_mode, checks=true, site_balance=:eliminate)
+    sys=extract_system(model)
+    ig=[state_index(sys, n) for n in gases]
+    iT=energy_mode===:adiabatic ? state_index(sys, "T") : nothing
     ads=[state_index(model, :wall, refs[n]) for n in surface[2:end]]
     @assert length(unique([ig; ads]))==42
     gasthermo=NASA7[s.thermo for s in mech.species]
-    return (; model, rev, diff, gasthermo, refs, ig, ads, gases, surface, cap=a*Γ)
-end
-
-function thermal(c, prob, adiabatic)
-    base=[prob.ps[k] for k in c.rev]
-    (; ig, gasthermo, diff)=c
-    function update!(du, u, p, t)
-        # 32 gas concentrations, ten adsorbates and one temperature.
-        T=u[end]
-        prob.ps[:T] = T
-        for j in 1:3
-            prob.ps[c.rev[j]] = base[j] * exp(ChemMechSim.g_over_RT(diff[j], T))
-        end
-        prob.f(view(du, 1:42), view(u, 1:42), prob.p, t)
-        # Closed adiabatic ideal gas at constant volume. Gas sources include wall terms.
-        q=cv=0.0
-        for j in eachindex(ig)
-            i=ig[j]
-            th=gasthermo[j]
-            q+=du[i]*(ChemMechSim.h_over_RT(th, T)-1)
-            cv+=u[i]*(ChemMechSim.cp_over_R(th, T)-1)
-        end
-        du[end]=adiabatic ? -T*q/cv : 0.0
-        return nothing
-    end
-    return update!
+    return (; model, iT, gasthermo, refs, ig, ads, gases, surface, cap=a*Γ)
 end
