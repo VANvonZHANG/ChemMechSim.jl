@@ -3,15 +3,20 @@ struct InterfaceSystem{S}
     air::GasPhase
     instances::Vector{InterfaceInstance}
     indices::Dict{Tuple{Symbol,LocalRef},Int}
+    replaced::Dict{Int,Symbol}
 end
 
 extract_system(model::InterfaceSystem) = model.sys
 state_index(model::InterfaceSystem, id::Symbol, ref::LocalRef) = model.indices[id, ref]
 
-function _needs_temperature(mech, instances)
-    any(rx -> rx.reverse_policy isa ExplicitReverse && needs_T(rx.reverse_policy.rate),
-        mech.reactions) && return true
-    return any(needs_T(rx.law) for inst in instances for rx in inst.interface.reactions)
+function _needs_temperature(mech, plan)
+    for (j, rx) in enumerate(mech.reactions)
+        haskey(plan.replaced, j) && continue
+        rev = rx.reverse_policy
+        (needs_T(rx.kinetics) || ChemMechSim._reverse_needs_T(rev) ||
+         (rev isa ExplicitReverse && needs_T(rev.rate))) && return true
+    end
+    return any(needs_T(rx.law) for inst in plan.instances for rx in inst.interface.reactions)
 end
 
 function _name(parts...)
@@ -21,11 +26,26 @@ end
 _state_name(inst, ref::Inventory) = _name(:inventory, inst.id, inst.interface.id, ref.id)
 _state_name(inst, ref::SurfaceRef) = _name(:surface, inst.id, ref.phase.id, _id(ref))
 
-function couple(air::GasPhase, instances; mode=:kinetic, checks=true)
+function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}())
     mech = air.mech
-    isempty(instances) && return ChemPhaseSystem(mech; config=convenience_config(mode), checks)
+    isempty(instances) && isempty(replaces) &&
+        return ChemPhaseSystem(mech; config=convenience_config(mode), checks)
     mode === :kinetic || throw(ArgumentError("coupled interfaces require mode=:kinetic (eos=:off)"))
-    ChemMechSim._needs_P(mech) && throw(ArgumentError("coupled interfaces cannot supply EOS pressure"))
+    replaced = Dict{Int,Symbol}()
+    for (j, source) in replaces
+        j in eachindex(mech.reactions) && !haskey(replaced, j) && !(source in values(replaced)) ||
+            throw(ArgumentError("invalid or duplicate replacement for gas row $j and source $source"))
+        any(rx.source_id === source for inst in instances for rx in inst.interface.reactions) ||
+            throw(ArgumentError("missing interface steps for gas row $j and source $source"))
+        replaced[j] = source
+    end
+    for (j, rx) in enumerate(mech.reactions)
+        haskey(replaced, j) && continue
+        rev = rx.reverse_policy
+        (ChemMechSim.needs_P(rx.kinetics) ||
+         (rev isa ExplicitReverse && ChemMechSim.needs_P(rev.rate))) &&
+            throw(ArgumentError("coupled interfaces cannot supply EOS pressure for gas row $j"))
+    end
     allunique(inst.id for inst in instances) || throw(ArgumentError("duplicate interface instance id"))
     all(inst -> inst.interface.air === air, instances) ||
         throw(ArgumentError("all instances must share the supplied gas phase"))
@@ -43,30 +63,44 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true)
         get!(charges, gas.species.id, gas.charge) == gas.charge ||
             throw(ArgumentError("inconsistent charge for gas $(_id(gas))"))
     end
-    plan = collect(InterfaceInstance, instances)
+    plan = (; instances=collect(InterfaceInstance, instances), replaced)
     sys = ChemMechSim._lower_to_mtk(mech, convenience_config(mode), checks, plan)
     rows = Dict(getname(s) => i for (i, s) in enumerate(unknowns(sys)))
     indices = Dict{Tuple{Symbol,LocalRef},Int}()
-    for inst in plan, ref in inst.interface.refs
+    for inst in plan.instances, ref in inst.interface.refs
         ref isa LocalRef || continue
         indices[inst.id, ref] = rows[_state_name(inst, ref)]
     end
-    return InterfaceSystem(sys, air, plan, indices)
+    return InterfaceSystem(sys, air, plan.instances, indices, replaced)
 end
 
-function _progress(inst, c, T, symbolic)
+_geometry_name(inst) = _name(:geometry, inst.id)
+_rate_name(inst, rx) = _name(:rate, inst.id, rx.source_id, rx.id)
+
+"Name of a compiled geometry or rate parameter for a host refresh."
+function interface_parameter(inst::InterfaceInstance, field::Symbol; step_id=nothing)
+    prefix = if isnothing(step_id)
+        _geometry_name(inst)
+    else
+        _rate_name(inst, only(rx for rx in inst.interface.reactions if rx.id === step_id))
+    end
+    return Symbol(prefix, "_", field)
+end
+
+function _progress(inst, c, T, symbolic, inputs=nothing)
     chem = inst.interface
-    prefix = symbolic ? _name(:geometry, inst.id) : nothing
+    bind(key) = symbolic ? key : isnothing(inputs) ? nothing : key => inputs
+    prefix = bind(_geometry_name(inst))
     area = _parameter(prefix, :area, inst.area_per_volume, u"m^-1")
     density = chem.surface === nothing ? nothing :
         _parameter(prefix, :density, chem.surface.site_density, u"mol/m^2")
-    label(rx) = symbolic ? _name(:rate, inst.id, rx.source_id, rx.id) : nothing
+    label(rx) = bind(_rate_name(inst, rx))
     factors = Dict{GasRef,eltype(values(c))}()
     if inst.film !== nothing
         kg = _parameter(prefix, :film, inst.film.speed, u"m/s")
         for rx in chem.reactions
             gas = rx.law.gas
-            factors[gas] = get(factors, gas, 0.0) + _speed(rx.law, T, label(rx))
+            factors[gas] = get(factors, gas, 0.0) + _weight(rx) * _speed(rx.law, T, label(rx))
         end
         for (gas, U) in factors
             factors[gas] = kg / (kg + U)
@@ -74,12 +108,12 @@ function _progress(inst, c, T, symbolic)
     end
     return map(chem.reactions) do rx
         f = inst.film === nothing ? 1.0 : factors[rx.law.gas]
-        view = RateView(c, T, area, density, f, rx.reactants, label(rx))
+        view = RateView(c, T, area, density, f, rx.reactants, rx.orders, label(rx))
         if rate_basis(rx.law) === :area
-            j = iszero(inst.area_per_volume) ? 0.0 : evaluate(rx.law, view)
-            return (; rx, j, R=area * j)
+            j = !symbolic && iszero(area) ? 0.0 : _weight(rx) * evaluate(rx.law, view)
+            return (; rx, view, j, R=area * j)
         end
-        return (; rx, j=missing, R=evaluate(rx.law, view))
+        return (; rx, view, j=missing, R=evaluate(rx.law, view))
     end
 end
 
