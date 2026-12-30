@@ -90,8 +90,12 @@ end
 
 "Inspect a gas on one instance or across a source. Local inventories remain instance-qualified."
 function diagnostics(model::InterfaceSystem, u::AbstractVector, t;
-                     instance_id=nothing, source_id=nothing, gas::GasRef, temperature,
+                     instance_id=nothing, source_id=nothing, gas::GasRef, temperature=nothing,
                      inputs=nothing)
+    if model.energy === :adiabatic
+        isnothing(temperature) || throw(ArgumentError("adiabatic diagnostics read temperature from the state"))
+        temperature = u[state_index(model.sys, "T")]
+    end
     T = _positive(temperature, u"K", "temperature")
     isnothing(inputs) || _check_inputs(model, inputs)
     isnothing(instance_id) && isnothing(source_id) &&

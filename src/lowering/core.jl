@@ -87,7 +87,11 @@ function _lower_to_mtk(mech, config, checks, interfaces)
         Interfaces._add_sources!(eqs, interfaces, mech, cvar, Tparam)
     end
     # Constraint-layer assembly (energy layer adds the const-V dT/dt under :adiabatic).
-    eqs = append_constraint_layers!(eqs, mech, config, cvar, Tparam, rates; tcx=tcx)
+    if interfaces !== nothing && is_adiabatic
+        push!(eqs, _coupled_energy_constV(mech, cvar, Tparam, eqs, tcx))
+    else
+        eqs = append_constraint_layers!(eqs, mech, config, cvar, Tparam, rates; tcx=tcx)
+    end
     # P differential state: under :constant_volume with
     # an EOS-provided P, the EOS total derivative D(P) ~ R·(T·Σ物种RHS + (Σc)·能量RHS) is
     # pushed so P becomes a state rather than an observed variable. This applies to BOTH

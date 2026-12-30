@@ -57,17 +57,36 @@ function _check_initial(model, u0)
     end
 end
 
+function _heat_capacity(model)
+    mech = model.air.mech
+    gas = [(state_index(model.sys, sp.name), sp.thermo::ChemMechSim.NASA7) for sp in mech.species]
+    return (u, T) -> mech.gas_constant * sum(u[i] * (ChemMechSim.cp_over_R(th, T) - 1)
+                                             for (i, th) in gas)
+end
+
 function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
                        temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
                        jac_strategy=:none, param_vjp=false, negative_tolerance=1e-18)
     !jac && !jac_chunked && jac_strategy === :none && !param_vjp ||
         throw(ArgumentError("interfaces support only jac_strategy=:none without param_vjp"))
-    _check_initial(model, u0)
     sys = model.sys
+    adiabatic = model.energy === :adiabatic
+    if adiabatic
+        (haskey(u0, "T") || haskey(u0, :T)) &&
+            throw(ArgumentError("set the initial temperature only with temperature, not u0"))
+        isnothing(temperature) && throw(ArgumentError("supply the initial temperature in K"))
+        u0 = merge(u0, Dict("T" => _positive(temperature, u"K", "temperature")))
+    end
+    _check_initial(model, u0)
     ps = Dict(getname(p) => p for p in parameters(sys))
     inputs = Pair[ChemMechSim._u0_pairs(model, u0)...]
     for (p, value) in params
         name = p isa Symbol ? p : getname(p)
+        if adiabatic
+            name === :T && throw(ArgumentError("temperature is a state, not a parameter"))
+            (name === :R_gas || occursin(r"^(Tmid_sp|sp-?\d+_a\d[lh]$)", String(name))) &&
+                throw(ArgumentError("set $name in the mechanism before coupling an adiabatic system"))
+        end
         haskey(ps, name) && !startswith(String(name), "ifc_") ||
             throw(ArgumentError("expected a gas parameter, got $name"))
         if name === :T
@@ -77,7 +96,7 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
             push!(inputs, ps[name] => value)
         end
     end
-    if temperature !== nothing
+    if !adiabatic && temperature !== nothing
         T = _positive(temperature, u"K", "temperature")
         haskey(ps, :T) && push!(inputs, ps[:T] => T)
     elseif haskey(ps, :T)
@@ -97,15 +116,28 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
             push!(pools, (cap + max(margin, 8eps(cap)), ads))
         end
     end
+    iT = adiabatic ? state_index(sys, "T") : nothing
+    capacity = adiabatic ? _heat_capacity(model) : nothing
     function invalid(u, p, t)
         any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u)) && return true
+        if adiabatic
+            u[iT] > 0 || return true
+            cv = capacity(u, u[iT])
+            isfinite(cv) && cv > 0 || return true
+        end
         for (limit, ads) in pools
             occupied = sum(n * u[i] for (i, n) in ads; init=0.0)
             occupied > limit && return true
         end
         return false
     end
-    return ODEProblem(sys, inputs, tspan; isoutofdomain=invalid)
+    prob = ODEProblem(sys, inputs, tspan; isoutofdomain=invalid)
+    if adiabatic
+        cv = capacity(prob.u0, prob.u0[iT])
+        isfinite(cv) && cv > 0 ||
+            throw(ArgumentError("initial gas heat capacity per volume must be finite and positive"))
+    end
+    return prob
 end
 
 function simulate(model::InterfaceSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
