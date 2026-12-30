@@ -4,7 +4,8 @@
 # (a symbolic system); this is a data record.
 
 """
-    Mechanism(; species, reactions, thermo=ThermoDatabase(), elements=String[])
+    Mechanism(; species, reactions, thermo=ThermoDatabase(), elements=String[],
+              gas_constant=R_GAS, reference_pressure=P_STD)
 
 Top-level pure-data aggregate of a gas-phase mechanism: `species::Vector{SpeciesData}`,
 `reactions::Vector{ReactionData}`, an optional NASA-coefficient `thermo::ThermoDatabase`,
@@ -22,13 +23,23 @@ struct Mechanism
     reactions::Vector{ReactionData}
     thermo::ThermoDatabase           # NASA-coefficient store (may be empty)
     elements::Vector{String}         # element list (for element-conservation checks)
+    gas_constant::Float64            # J/(mol K)
+    reference_pressure::Float64      # Pa, thermodynamic standard state, not reactor pressure
+
+    function Mechanism(species, reactions, thermo, elements, gas_constant=R_GAS, reference_pressure=P_STD)
+        R, p = Float64(gas_constant), Float64(reference_pressure)
+        isfinite(R) && R > 0 || throw(ArgumentError("gas_constant must be finite and positive"))
+        isfinite(p) && p > 0 || throw(ArgumentError("reference_pressure must be finite and positive"))
+        new(species, reactions, thermo, elements, R, p)
+    end
 end
 
 function Mechanism(; species::Vector{SpeciesData},
                      reactions::Vector{ReactionData},
                      thermo::ThermoDatabase=ThermoDatabase(),
-                     elements::Vector{String}=String[])
-    Mechanism(species, reactions, thermo, elements)
+                     elements::Vector{String}=String[],
+                     gas_constant::Real=R_GAS, reference_pressure::Real=P_STD)
+    Mechanism(species, reactions, thermo, elements, gas_constant, reference_pressure)
 end
 
 "Robust species lookup by id. Uses findfirst rather than assuming species.id == 1-based

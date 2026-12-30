@@ -25,6 +25,7 @@ function initial_state(model::InterfaceSystem, gas_u0; coverages=Dict(), invento
         occupied <= 1 || throw(ArgumentError("$(inst.id) coverage exceeds one"))
         for ref in refs
             ref isa LocalRef || continue
+            model.site_balance === :eliminate && ref isa Vacancy && continue
             name = String(_state_name(inst, ref))
             u0[name] = if ref isa Inventory
                 _nonnegative(get(inventory, ref, 0.0), ChemUnits.conc, name)
@@ -48,7 +49,9 @@ function _check_initial(model, u0)
     for inst in model.instances
         inst.interface.surface === nothing && continue
         total = sum(_sites(r) * u0[String(_state_name(inst, r))]
-                    for r in inst.interface.refs if r isa SurfaceRef)
+                    for r in inst.interface.refs if r isa SurfaceRef &&
+                        !(model.site_balance === :eliminate && r isa Vacancy); init=0.0)
+        model.site_balance === :eliminate && total <= _capacity(inst) && continue
         isapprox(total, _capacity(inst); rtol=1e-12) ||
             throw(ArgumentError("$(inst.id) initial site inventory does not equal capacity"))
     end
@@ -83,7 +86,25 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
     tol = negative_tolerance isa Real ? fill(negative_tolerance, length(u0)) : negative_tolerance
     tol isa AbstractVector && length(tol) == length(u0) && all(x -> isfinite(x) && x >= 0, tol) ||
         throw(ArgumentError("negative_tolerance must be nonnegative, scalar or in solver state order"))
-    invalid(u, p, t) = any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u))
+    pools = Tuple{Float64,Vector{Tuple{Int,Int}}}[]
+    if model.site_balance === :eliminate
+        for inst in model.instances
+            inst.interface.surface === nothing && continue
+            ads = [(state_index(model, inst.id, r), r.sites)
+                   for r in inst.interface.refs if r isa Adsorbate]
+            cap = _capacity(inst)
+            margin = sum(n * tol[i] for (i, n) in ads; init=0.0)
+            push!(pools, (cap + max(margin, 8eps(cap)), ads))
+        end
+    end
+    function invalid(u, p, t)
+        any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u)) && return true
+        for (limit, ads) in pools
+            occupied = sum(n * u[i] for (i, n) in ads; init=0.0)
+            occupied > limit && return true
+        end
+        return false
+    end
     return ODEProblem(sys, inputs, tspan; isoutofdomain=invalid)
 end
 

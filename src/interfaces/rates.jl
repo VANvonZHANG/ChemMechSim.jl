@@ -1,4 +1,4 @@
-const COLLISION_R = 8.31446261815324  # J/(mol K), Cantera 3.2
+const COLLISION_R = ChemMechSim.R_SI
 _collision_factor(gas) = sqrt(COLLISION_R / (2π * _mass(gas)))
 
 function _probability(x, label)

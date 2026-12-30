@@ -11,6 +11,7 @@ Every exported symbol, grouped by source layout. The ten entry points most users
 SpeciesID
 SpeciesRole
 R_GAS
+R_SI
 P_STD
 ATOMIC_MASSES
 molecular_weight

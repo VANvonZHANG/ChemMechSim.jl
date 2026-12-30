@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `couple(...; site_balance=:eliminate)` computes vacancies from the remaining
+  capacity of each fixed site pool. `vacancy_concentration(model, id, u)`
+  works with both reduced and explicit state layouts.
+- `load_mechanism(...; convention=:cantera)` uses the SI gas constant and reads
+  species reference pressures. Existing imports retain their historical defaults.
+- An isolated platinum regression compares six isothermal and adiabatic cases
+  with Cantera 3.2.0. See [the test instructions](test/platinum/README.md).
+
 - Per-species kinetic-order overrides (`kinetic-order: {SP: val}`) on reaction
   rows: the rate law becomes mass-action over the overrides (unlisted reactants
   keep `ν`) while the ledger keeps stoichiometry. The mapping form is the only

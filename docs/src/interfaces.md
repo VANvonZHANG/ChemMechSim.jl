@@ -48,11 +48,35 @@ makes this ratio `missing`.
 Give one gas concentration in mol/m³ for every species. For each instance, give the initial
 fraction of sites occupied by each adsorbate. Unspecified adsorbates start empty.
 An adsorbate with `sites=2` at coverage 0.6 starts with 0.3 times the site capacity in mol/m³.
-The solver evolves vacancies independently after filling the remaining sites at initialization.
+By default (`site_balance=:explicit`), vacancies occupy their original solver slots.
 
 Set `area_per_volume` in m⁻¹ and `site_density` in mol/m². Their product gives the fixed
 capacity in mol/m³. Use `state_index(model, :wall, Hs)` for the adsorbed concentration and
 `state_index(extract_system(model), "H")` for the gas concentration in a solution vector.
+
+### Eliminate redundant vacancy states
+
+For a fixed site density and area, choose `site_balance=:eliminate` to remove one
+unknown per site pool. Using the wall and gas above, rebuild the initial state
+for the new layout.
+
+```julia
+reduced = couple(air, [wall]; site_balance=:eliminate)
+initial = initial_state(reduced, gas_u0)
+result = simulate(reduced, (0.0, 1e-4); u0=initial, temperature=900.0, solver=Rodas5P())
+free = vacancy_concentration(reduced, :wall, result.u[end])
+```
+
+Each rate evaluation derives the free sites as capacity minus the sum of each
+adsorbate's concentration times its site count. Rate laws see zero free sites
+when a solver trial stage exceeds capacity. The domain check rejects steps that
+exceed capacity beyond numerical tolerance. Surface inventories are never renormalized.
+
+`Vacancy` remains valid in reaction definitions and diagnostics. Read its concentration
+in mol/m³ with `vacancy_concentration(model, id, u)` in either layout. A derived vacancy
+has no `state_index`. Recompute indices after changing the layout.
+
+### Fixed baths
 
 To hold a reactant concentration constant, create
 `feed = Bath(:feed, composition_of=H, concentration=2.7e-5)`. Declare
@@ -273,6 +297,8 @@ ChemMechSim.Interfaces.Inventory
 ChemMechSim.Interfaces.DirectHit
 ChemMechSim.Interfaces.SurfaceMassAction
 ChemMechSim.Interfaces.Coefficient
+ChemMechSim.Interfaces.couple
+ChemMechSim.Interfaces.vacancy_concentration
 ChemMechSim.Interfaces.diagnostics
 ChemMechSim.Interfaces.interface_parameter
 ```

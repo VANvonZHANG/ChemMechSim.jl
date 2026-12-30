@@ -315,7 +315,7 @@ function _reaction_rate_expr_with_meff(rx::ReactionData, mech::Mechanism, sys,
     state_by_name = Dict(String(ModelingToolkit.getname(s)) => s for s in state_syms)
     P = get(state_by_name, "P", nothing)
     T = haskey(state_by_name, "T") ? state_by_name["T"] : _optional_T_parameter_symbol(sys)
-    tcx = make_thermo_ctx(T)
+    tcx = make_thermo_ctx(T, mech)
     meff_eqs = Any[]
     ctx = RateCtx(mech, cvar, T, j, effective_order(rx),
                   tcx.R, tcx.P_std, tcx.coeff_cache, P, meff_eqs)
@@ -342,7 +342,7 @@ function _reaction_rate_expr(rx::ReactionData, mech::Mechanism, sys,
     state_by_name = Dict(String(ModelingToolkit.getname(s)) => s for s in state_syms)
     P = get(state_by_name, "P", nothing)
     T = haskey(state_by_name, "T") ? state_by_name["T"] : _optional_T_parameter_symbol(sys)
-    tcx = make_thermo_ctx(T)
+    tcx = make_thermo_ctx(T, mech)
     meff_eqs = Any[]
     ctx = RateCtx(mech, cvar, T, j, effective_order(rx),
                   tcx.R, tcx.P_std, tcx.coeff_cache, P, meff_eqs)
@@ -708,7 +708,7 @@ function build_reaction_sharded_jac(mech::Mechanism;
         pvec = _parameter_vector(p)
         if !is_adiabatic
             T = _temperature_value(sys, u, p, state_idx)
-            RT = R_GAS * T
+            RT = mech.gas_constant * T
             # ---- Path S (simple reactions) ----
             for (shard, sm) in zip(simple_shards, simple_slotmaps)
                 shard.fn(shard.buf, u, pvec, t)
@@ -777,10 +777,10 @@ function build_reaction_sharded_jac(mech::Mechanism;
         @inbounds for m in 1:nsp
             a = _nasa7_coeffs(thermo[m], T)
             cpR = a[1] + a[2]*T + a[3]*T^2 + a[4]*T^3 + a[5]*T^4
-            cv_vec[m] = (cpR - 1) * R_GAS
-            dcv_dT_vec[m] = R_GAS * (a[2] + 2*a[3]*T + 3*a[4]*T^2 + 4*a[5]*T^3)
+            cv_vec[m] = (cpR - 1) * mech.gas_constant
+            dcv_dT_vec[m] = mech.gas_constant * (a[2] + 2*a[3]*T + 3*a[4]*T^2 + 4*a[5]*T^3)
             hRT = a[1] + a[2]*T/2 + a[3]*T^2/3 + a[4]*T^3/4 + a[5]*T^4/5 + a[6]/T
-            u_vec[m] = (hRT - 1) * R_GAS * T
+            u_vec[m] = (hRT - 1) * mech.gas_constant * T
             cm = u[species_state_idx[m]]
             cvsum += cm * cv_vec[m]
             dcvsum_dT += cm * dcv_dT_vec[m]
@@ -907,11 +907,11 @@ function build_reaction_sharded_jac(mech::Mechanism;
             for m in 1:nsp
                 col = species_state_idx[m]
                 JTc = -Pn[col]*inv_cv + S*cv_vec[m]*inv_cv2
-                J.nzval[slotmap[(pressure_idx, col)]] = R_GAS*(T*dG[col] + dTdt + csum*JTc)
+                J.nzval[slotmap[(pressure_idx, col)]] = mech.gas_constant*(T*dG[col] + dTdt + csum*JTc)
             end
-            J.nzval[slotmap[(pressure_idx, T_idx)]] = R_GAS*(G + T*dG[T_idx] + csum*JTT)
+            J.nzval[slotmap[(pressure_idx, T_idx)]] = mech.gas_constant*(G + T*dG[T_idx] + csum*JTT)
             pressure_idx === nothing ||
-                (J.nzval[slotmap[(pressure_idx, pressure_idx)]] = R_GAS*(T*dG[pressure_idx] + csum*(-Pn[pressure_idx]*inv_cv)))
+                (J.nzval[slotmap[(pressure_idx, pressure_idx)]] = mech.gas_constant*(T*dG[pressure_idx] + csum*(-Pn[pressure_idx]*inv_cv)))
         end
         return nothing
     end

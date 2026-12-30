@@ -4,10 +4,30 @@ struct InterfaceSystem{S}
     instances::Vector{InterfaceInstance}
     indices::Dict{Tuple{Symbol,LocalRef},Int}
     replaced::Dict{Int,Symbol}
+    site_balance::Symbol
 end
 
+# Preserve the original positional construction of explicit systems.
+InterfaceSystem(sys, air, instances, indices, replaced) =
+    InterfaceSystem(sys, air, instances, indices, replaced, :explicit)
+
 extract_system(model::InterfaceSystem) = model.sys
-state_index(model::InterfaceSystem, id::Symbol, ref::LocalRef) = model.indices[id, ref]
+function state_index(model::InterfaceSystem, id::Symbol, ref::LocalRef)
+    if ref isa Vacancy && model.site_balance === :eliminate
+        throw(ArgumentError("vacancy is derived, use vacancy_concentration(model, id, u)"))
+    end
+    return model.indices[id, ref]
+end
+
+"Return free sites in mol/m³ for an explicit or a reduced fixed site pool."
+function vacancy_concentration(model::InterfaceSystem, id::Symbol, u)
+    inst = only(i for i in model.instances if i.id === id)
+    surface = inst.interface.surface
+    isnothing(surface) && throw(ArgumentError("$id has no site pool"))
+    model.site_balance === :explicit && return u[state_index(model, id, Vacancy(surface))]
+    return _capacity(inst) - sum(r.sites * u[state_index(model, id, r)]
+        for r in inst.interface.refs if r isa Adsorbate; init=0.0)
+end
 
 function _needs_temperature(mech, plan)
     for (j, rx) in enumerate(mech.reactions)
@@ -26,7 +46,16 @@ end
 _state_name(inst, ref::Inventory) = _name(:inventory, inst.id, inst.interface.id, ref.id)
 _state_name(inst, ref::SurfaceRef) = _name(:surface, inst.id, ref.phase.id, _id(ref))
 
-function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}())
+"""
+    couple(air, instances; site_balance=:explicit, ...)
+
+Keep the original state layout with `:explicit`. For fixed site pools, `:eliminate`
+derives vacancy from the weighted adsorbate inventories in each instance.
+"""
+function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}(),
+                site_balance=:explicit)
+    site_balance in (:explicit, :eliminate) ||
+        throw(ArgumentError("site_balance must be :explicit or :eliminate"))
     mech = air.mech
     isempty(instances) && isempty(replaces) &&
         return ChemPhaseSystem(mech; config=convenience_config(mode), checks)
@@ -63,15 +92,16 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
         get!(charges, gas.species.id, gas.charge) == gas.charge ||
             throw(ArgumentError("inconsistent charge for gas $(_id(gas))"))
     end
-    plan = (; instances=collect(InterfaceInstance, instances), replaced)
+    plan = (; instances=collect(InterfaceInstance, instances), replaced, site_balance)
     sys = ChemMechSim._lower_to_mtk(mech, convenience_config(mode), checks, plan)
     rows = Dict(getname(s) => i for (i, s) in enumerate(unknowns(sys)))
     indices = Dict{Tuple{Symbol,LocalRef},Int}()
     for inst in plan.instances, ref in inst.interface.refs
         ref isa LocalRef || continue
+        site_balance === :eliminate && ref isa Vacancy && continue
         indices[inst.id, ref] = rows[_state_name(inst, ref)]
     end
-    return InterfaceSystem(sys, air, plan.instances, indices, replaced)
+    return InterfaceSystem(sys, air, plan.instances, indices, replaced, site_balance)
 end
 
 _geometry_name(inst) = _name(:geometry, inst.id)
@@ -117,13 +147,15 @@ function _progress(inst, c, T, symbolic, inputs=nothing)
     end
 end
 
-function _add_sources!(eqs, instances, mech, cvar, T)
+function _add_sources!(eqs, plan, mech, cvar, T)
     t = ModelingToolkit.t
     D = ModelingToolkit.D
     gas_rhs = Dict{Int,Num}()
-    for inst in instances
+    for inst in plan.instances
+        reduced = plan.site_balance === :eliminate && inst.interface.surface !== nothing
         c = Dict{SpeciesRef,Num}()
         for ref in inst.interface.refs
+            reduced && ref isa Vacancy && continue
             c[ref] = if ref isa Gas
                 cvar[ref.species.id]
             elseif ref isa Bath
@@ -132,6 +164,22 @@ function _add_sources!(eqs, instances, mech, cvar, T)
                 name = _state_name(inst, ref)
                 ChemMechSim._attach_unit(only(@variables ($(name))(t)), ChemUnits.conc)
             end
+        end
+        if reduced
+            # Use the same geometry parameters as the rate laws. Guard trial
+            # stages outside the domain before taking fractional vacancy powers.
+            prefix = _geometry_name(inst)
+            surface = inst.interface.surface
+            capacity = _parameter(prefix, :area, inst.area_per_volume, u"m^-1") *
+                       _parameter(prefix, :density, surface.site_density, u"mol/m^2")
+            ads = [r for r in inst.interface.refs if r isa Adsorbate]
+            free = if isempty(ads)
+                capacity
+            else
+                occupied = sum(r.sites * c[r] for r in ads)
+                max(capacity, occupied) - occupied
+            end
+            c[Vacancy(surface)] = free
         end
         rhs = Dict{LocalRef,Num}()
         for step in _progress(inst, c, T, true), (ref, ν) in step.rx.net
@@ -143,6 +191,7 @@ function _add_sources!(eqs, instances, mech, cvar, T)
             end
         end
         for ref in inst.interface.refs
+            reduced && ref isa Vacancy && continue
             ref isa LocalRef && push!(eqs, D(c[ref]) ~ get(rhs, ref, 0.0))
         end
     end

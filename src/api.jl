@@ -99,7 +99,7 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
             T0 = Tparam_idx === nothing ? 300.0 :
                  ModelingToolkit.getdefault(ModelingToolkit.parameters(sys)[Tparam_idx])
         end
-        push!(pairs, byname["P"] => R_GAS * csum * Float64(T0))
+        push!(pairs, byname["P"] => phase.mech.gas_constant * csum * Float64(T0))
     end
     strategy = _normalize_jac_strategy(jac, jac_chunked, jac_strategy)
     # Resolve :auto: prefer :reaction_sharded (the only analytic path that scales to large

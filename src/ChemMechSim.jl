@@ -9,7 +9,7 @@ export canonical
 
 # —— Data layer (pure Julia, no MTK dependency) ——
 include("data/types.jl")         # SpeciesID, SpeciesRole, R_GAS, P_STD
-export SpeciesID, SpeciesRole, R_GAS, P_STD
+export SpeciesID, SpeciesRole, R_GAS, R_SI, P_STD
 
 include("data/thermo.jl")         # ThermoModel (abstract), ThermoDatabase, NASA7
 export ThermoModel, ThermoDatabase,

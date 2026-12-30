@@ -92,7 +92,7 @@ end
 
 struct _UnitCtx
     length_m::Float64        # length unit in meters (cm→0.01, m→1.0)
-    ea_J_per_mol::Float64    # activation-energy factor to J/mol (cal/mol→4.184, J/mol→1.0, K→8.314)
+    ea_J_per_mol::Float64    # activation-energy factor to J/mol (cal/mol→4.184, J/mol→1.0, K→R)
     amount_per_mol::Float64  # declared amount units per mole (mol→1.0, kmol→1e-3, molec→N_A)
     effective_order::Float64 # per-row effective total order (Σ kinetic-order overrides, ν
                              # default) — set by _build_reaction before each parser/handler
@@ -111,7 +111,7 @@ _UnitCtx(length_m::Float64, ea_J_per_mol::Float64) = _UnitCtx(length_m, ea_J_per
  exp(-Ea/T) holds directly and the SI factor is R itself (Ea_SI = Ea_K · R).
  `quantity: molec` (also spelled `molecule`) declares A in molecules, not moles — the
  dominant convention in KPP-derived atmospheric mechanisms (MCM, GEOS-Chem fullchem)."
-function _parse_units(units_dict::Union{Dict,Nothing})
+function _parse_units(units_dict::Union{Dict,Nothing}, R=R_GAS)
     units_dict === nothing && return _UnitCtx(1.0, 1.0)
     length_unit = get(units_dict, "length", "m")
     length_m = length_unit == "cm" ? 0.01 :
@@ -120,7 +120,7 @@ function _parse_units(units_dict::Union{Dict,Nothing})
     ea_unit = get(units_dict, "activation-energy", "J/mol")
     ea_factor = ea_unit == "cal/mol" ? 4.184 :
                 ea_unit == "J/mol"   ? 1.0   :
-                ea_unit == "K"       ? 8.314 :
+                ea_unit == "K"       ? R :
                 error("_parse_units: unsupported activation-energy unit \"$ea_unit\"")
     amount_unit = get(units_dict, "quantity", "mol")
     amount_per_mol = amount_unit == "mol"     ? 1.0        :
@@ -153,7 +153,7 @@ convert_afactor(A::Real, ctx, order::Real) = A * _a_factor(ctx, order)
 convert_afactor(A::Real, ctx) = A * _a_factor(ctx, ctx.effective_order)
 
 "Handler-facing: activation energy from the file's declared unit to J/mol
- (K→8.314, cal/mol→4.184, J/mol→1.0)."
+ (K→R, cal/mol→4.184, J/mol→1.0)."
 ea_to_J_per_mol(Ea::Real, ctx) = Ea * ctx.ea_J_per_mol
 
 "Parse a Cantera pressure quantity (e.g. \"0.001 atm\", \"986.9 atm\", or a bare number)
@@ -165,7 +165,7 @@ function _parse_pressure(p, ::_UnitCtx)
     m === nothing && error("_parse_pressure: cannot parse \"$s\"")
     val = parse(Float64, m.captures[1])
     unit = m.captures[2]
-    return unit == "atm" ? val * 101325.0 :
+    return unit == "atm" ? val * ONE_ATM :
            unit == "bar" ? val * 1.0e5 :
            val                                           # Pa (or unspecified → Pa)
 end
@@ -447,6 +447,9 @@ end
 
 """Load a Cantera-YAML mechanism.
 
+Use `convention=:cantera` for the SI gas constant and the species thermodynamic
+`reference-pressure` (default 1 atm). The default `:legacy` preserves 8.314 and 1 bar.
+
 `rate_type_handlers` maps YAML reaction `type` strings to parser functions with the
 signature `(rxn_dict, reactants, name_to_id, ctx) -> AbstractKinetics`; entries here
 OVERRIDE the built-in parsers for the same type. Use `convert_afactor` / `ea_to_J_per_mol`
@@ -460,9 +463,12 @@ mech = load_mechanism("mcm.yaml";
 """
 function load_mechanism(path::AbstractString;
                         phase::Union{Nothing,String}=nothing,
+                        convention::Symbol=:legacy,
                         rate_type_handlers::Dict{String,Function}=Dict{String,Function}())::Mechanism
     dict = YAML.load_file(path)
-    ctx = _parse_units(get(dict, "units", nothing))
+    convention in (:legacy, :cantera) || throw(ArgumentError("choose :legacy or :cantera"))
+    gas_constant = convention === :cantera ? R_SI : R_GAS
+    ctx = _parse_units(get(dict, "units", nothing), gas_constant)
     phase_dict = _select_phase(dict["phases"], phase)
     # name -> SpeciesID (1-based by declaration order in the phase)
     species_names = String.(phase_dict["species"])
@@ -471,6 +477,18 @@ function load_mechanism(path::AbstractString;
     # Nothing downstream needs it (species carry their own composition), so default empty.
     elements = String.(get(phase_dict, "elements", String[]))
     species, thermo_db = _parse_species(dict["species"], name_to_id)
+    reference_pressure = P_STD
+    if convention === :cantera
+        # One ideal-gas phase has one standard state. Omitted entries mean 1 atm.
+        pressures = Float64[]
+        for sp in dict["species"]
+            haskey(name_to_id, sp["name"]) && haskey(sp, "thermo") || continue
+            push!(pressures, _parse_pressure(get(sp["thermo"], "reference-pressure", ONE_ATM), ctx))
+        end
+        reference_pressure = isempty(pressures) ? ONE_ATM : first(pressures)
+        all(p -> isapprox(p, reference_pressure; rtol=1e-12), pressures) ||
+            throw(ArgumentError("inconsistent reference-pressure values in selected gas phase"))
+    end
     # User handlers override built-ins (merge order matters).
     parsers = merge(DEFAULT_RATE_PARSERS, rate_type_handlers)
     reactions = ReactionData[]
@@ -490,5 +508,6 @@ function load_mechanism(path::AbstractString;
         @warn "load_mechanism: skipped $total reactions with unsupported rate types: $detail. " *
               "Pass rate_type_handlers=Dict(\"<type>\" => (rxn, reactants, name_to_id, ctx) -> kin) to handle them."
     end
-    return Mechanism(; species=species, reactions=reactions, thermo=thermo_db, elements=elements)
+    return Mechanism(; species=species, reactions=reactions, thermo=thermo_db, elements=elements,
+                     gas_constant, reference_pressure)
 end

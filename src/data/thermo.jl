@@ -63,7 +63,10 @@ struct KcData
     prod::Vector{Tuple{NASA7,Float64}}
     react::Vector{Tuple{NASA7,Float64}}
     dnu::Float64
+    gas_constant::Float64
+    reference_pressure::Float64
 end
+KcData(prod, react, dnu) = KcData(prod, react, dnu, R_GAS, P_STD)
 "Build KcData from a reaction + mechanism (looks up each species' NASA7 thermo).
  Types unannotated because thermo.jl is included before reaction.jl/mechanism.jl in
  src/ChemMechSim.jl; the names ReactionData/Mechanism/species_by_id resolve at call time
@@ -73,13 +76,12 @@ function KcData(rx, mech)
     prod  = Tuple{NASA7,Float64}[(species_by_id(mech, sid).thermo::NASA7, nu) for (sid,nu) in rx.products]
     react = Tuple{NASA7,Float64}[(species_by_id(mech, sid).thermo::NASA7, nu) for (sid,nu) in rx.reactants]
     dnu = sum(values(rx.products)) - sum(values(rx.reactants))
-    KcData(prod, react, dnu)
+    KcData(prod, react, dnu, mech.gas_constant, mech.reference_pressure)
 end
 
 "Equilibrium constant K_c(T) = exp(-Δg°/RT)·(P°/(R·T))^Δν. MTK-free, generic
- over Real. Numerically identical to lowering's _equilibrium_constant (R_GAS = 8.314 J/(mol·K),
- P_STD = 1.0e5 Pa, the package-global defaults)."
-function equilibrium_constant(kcd::KcData, T; R::Real=R_GAS, P_STD::Real=P_STD)
+ over Real. Defaults to the mechanism constants stored in KcData."
+function equilibrium_constant(kcd::KcData, T; R::Real=kcd.gas_constant, P_STD::Real=kcd.reference_pressure)
     g = 0.0
     for (th, nu) in kcd.prod;  g += nu * g_over_RT(th, T); end
     for (th, nu) in kcd.react; g -= nu * g_over_RT(th, T); end
@@ -90,7 +92,7 @@ end
 
 "∂K_c/∂T = K_c·(Δh°/(R·T²) − Δν/T) (van't Hoff + the (P°/RT)^Δν chain rule).
  Δh°/(RT) = Σ ν·h_over_RT. MTK-free, analytic."
-function equilibrium_constant_dT(kcd::KcData, T; R::Real=R_GAS, P_STD::Real=P_STD)
+function equilibrium_constant_dT(kcd::KcData, T; R::Real=kcd.gas_constant, P_STD::Real=kcd.reference_pressure)
     Kc = equilibrium_constant(kcd, T; R=R, P_STD=P_STD)
     h_RT = 0.0
     for (th, nu) in kcd.prod;  h_RT += nu * h_over_RT(th, T); end
@@ -100,22 +102,22 @@ function equilibrium_constant_dT(kcd::KcData, T; R::Real=R_GAS, P_STD::Real=P_ST
 end
 
 "Molar cp = (cp/R)·R  [J/(mol·K)]."
-cp_molar(m::NASA7, T::Real) = cp_over_R(m, T) * R_GAS
+cp_molar(m::NASA7, T::Real; R::Real=R_GAS) = cp_over_R(m, T) * R
 
 "Molar h = (h/RT)·R·T  [J/mol]."
-h_molar(m::NASA7, T::Real) = h_over_RT(m, T) * R_GAS * T
+h_molar(m::NASA7, T::Real; R::Real=R_GAS) = h_over_RT(m, T) * R * T
 
 "Molar s = (s/R)·R  [J/(mol·K)]."
-s_molar(m::NASA7, T::Real) = s_over_R(m, T) * R_GAS
+s_molar(m::NASA7, T::Real; R::Real=R_GAS) = s_over_R(m, T) * R
 
 "Molar g = (g/RT)·R·T  [J/mol] (equivalently h - T·s)."
-g_molar(m::NASA7, T::Real) = g_over_RT(m, T) * R_GAS * T
+g_molar(m::NASA7, T::Real; R::Real=R_GAS) = g_over_RT(m, T) * R * T
 
 "Molar internal energy ū = h̄ − R·T  [J/mol] (ideal gas)."
-u_molar(m::NASA7, T::Real) = h_molar(m, T) - R_GAS * T
+u_molar(m::NASA7, T::Real; R::Real=R_GAS) = h_molar(m, T; R) - R * T
 
 "Molar constant-volume heat capacity cv = cp − R  [J/(mol·K)] (ideal gas)."
-cv_molar(m::NASA7, T::Real) = cp_molar(m, T) - R_GAS
+cv_molar(m::NASA7, T::Real; R::Real=R_GAS) = cp_molar(m, T; R) - R
 
 "Dimensionless ū/(RT) = h/RT − 1."
 u_over_RT(m::NASA7, T::Real) = h_over_RT(m, T) - 1

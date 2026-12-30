@@ -1,0 +1,12 @@
+[deps]
+ChemMechSim = "b641688d-d7bb-4a78-b638-4884ad9e5d4b"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+Sundials = "c3572dad-4567-51f8-b174-8c6c989267f4"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
+
+[sources]
+ChemMechSim = {path = "../.."}
+
+[compat]
+Sundials = "6.3"
