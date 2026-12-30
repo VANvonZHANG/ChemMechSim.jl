@@ -17,9 +17,9 @@ extract_system(phase::ChemPhaseSystem) = phase.sys
 
 "Resolve a speciesname => value initial-condition map to state => value pairs
  (the mtkcompile'd system may have reordered its states)."
-function _u0_pairs(phase::ChemPhaseSystem, u0::AbstractDict)
+function _u0_pairs(phase, u0::AbstractDict)
     byname = Dict(String(ModelingToolkit.getname(s)) => s
-                  for s in ModelingToolkit.unknowns(phase.sys))
+                  for s in ModelingToolkit.unknowns(extract_system(phase)))
     return [byname[k] => v for (k, v) in u0]
 end
 
