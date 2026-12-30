@@ -14,6 +14,7 @@ Then run any example with:
 | Dir | Purpose |
 |---|---|
 | [`demos/`](demos/) | Small toy-mechanism demos, one per framework feature. The recommended learning path (Phase 1 → extensibility). |
+| [`interfaces/`](interfaces/) | Reversible wall uptake, two aerosol sizes and [ozone oxidation of benzo[a]pyrene on soot](interfaces/soot_ozone.jl). These run with the root project. |
 | [`validation/`](validation/) | Real-mechanism accuracy validation vs Cantera — Julia ignition scripts + the Python reference/figure workflow. |
 | [`perf/`](perf/) | Performance benchmarks and large-mechanism coverage probes. |
 | [`mechanism/`](mechanism/) | Mechanism fixtures (GRI30, H2-O2, FFCM2, Aramco 3.0). |

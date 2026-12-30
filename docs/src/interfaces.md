@@ -59,6 +59,82 @@ To hold a reactant concentration constant, create
 `adjacent=(air, feed)` and replace `H` with `feed` in the wall steps and sticking law.
 The bath contributes to `step.exchange` and has no differential equation.
 
+## Oxidize benzo[a]pyrene on soot
+
+Run `julia --project=. examples/interfaces/soot_ozone.jl` from the repository root
+to print a CSV summary. To inspect a single exposure, use the same project in Julia.
+
+```julia
+include("examples/interfaces/soot_ozone.jl")
+wet = SootOzone.expose(ozone_ppb=100, rh=0.25)
+SootOzone.half_life(wet)              # seconds
+SootOzone.sample(wet, 60.0)
+closed = SootOzone.expose(boundary=:closed, rh=0.25, area=0.1)
+fast = SootOzone.expose(kinetics=:equilibrium, rh=0.25)
+```
+
+The default exposure holds ozone and water vapor constant for 600 s.
+`boundary=:closed` lets adsorption and desorption change both gas concentrations.
+`area` is the soot area per volume of air in m²/m³ and defaults to 0.001.
+`half_life` returns `missing` if more than half the initial benzo[a]pyrene (BaP)
+remains at the end of the run.
+
+Ozone and water compete for the same initially empty sites. BaP starts in a
+separate finite inventory. Each oxidation consumes one adsorbed ozone and one
+BaP, frees one site and increments the conversion count. The products are
+unresolved. The `:lumped` step tracks BaP and ozone equivalents and leaves
+elemental closure unverified. Adsorption and desorption use strict balance.
+
+The soot parameters follow [Shiraiwa, Garland and Pöschl (2009), sections 3.1.1
+and 4.1 and Table 5](https://acp.copernicus.org/articles/9/9571/2009/acp-9-9571-2009.pdf#page=9).
+The example isolates the ozone, water and PAH system at 298 K and 101300 Pa.
+It assumes a saturation vapor pressure of 3150 Pa, so `rh=0.25` gives 787.5 Pa
+of water vapor. Thermal speeds use the gas masses below.
+
+| Gas | Molar mass (kg/mol) | Clean surface sticking probability | Residence time (s) |
+|:----|--------------------:|-----------------------------------:|-------------------:|
+| O₃  | 0.048 | 0.001  | 10 |
+| H₂O | 0.018 | 0.0004 | 0.0001 |
+
+Each site occupies 0.17 nm². The initial BaP loading is 10¹⁴ molecules/cm².
+The SLR1 oxidation constant of 2.7 × 10⁻¹⁷ cm²/(molecule s) converts to
+1625.98 m²/(mol s). The example builds a volume `Coefficient` of `K / area`
+for each exposure because both reactant stocks are stored per volume.
+Rebuild the exposure when changing area.
+
+With `kinetics=:equilibrium`, a single step replaces both exchange pairs and
+oxidation. At fixed gas concentrations it uses the competitive Langmuir
+coverage `x / (1 + x + y)`, where each gas contributes its clean adsorption
+flux times its residence time divided by the site density. Here `x` is the
+ozone contribution and `y` is the water contribution. This approximation
+omits the time to fill the sites and the effect of reaction on ozone coverage.
+It requires a constant bath. Both descriptions claim `path_id=:ozone_on_soot`,
+so combining them on one interface raises an error.
+
+At 100 ppb ozone in a dry bath, the equilibrium approximation gives a BaP
+half-life of 158.68 s. Explicit exchange gives 168.10 s dry and 191.02 s at
+25% RH. Section 4.1 reports 168 s and 188 s. The humid result is 1.6% higher.
+The reason for this difference is unresolved. In the humid closed box with
+0.1 m²/m³, the predicted half-life increases to 200.41 s.
+
+Two observations help interpret the output.
+
+* **Saturation.** The maximum first-order BaP loss rate is `K * SITES` at full
+  ozone coverage. The dry half-life approaches the corresponding 43.64 s
+  lower bound, reaching 43.79 s at 100000 ppb in a high-concentration test.
+* **Aging.** In the dry 100 ppb bath the initially clean surface takes up ozone
+  while the oxidation rate is still zero. As BaP runs out, `gamma_net` falls
+  from 1.61 × 10⁻⁵ at 60 s to 1.54 × 10⁻⁶ at 600 s. `uptake` measures adsorption
+  minus desorption, while `oxidation` measures BaP conversion. Both rates are
+  in mol/(m³ s). The equilibrium volume law has no resolved sites or area
+  flux, so it reports `missing` for coverages and `gamma_net`.
+
+Run `julia --project=. test/interfaces/soot_ozone.jl` to compare with eight
+offline trajectories. The independent reference uses molecular number
+densities and reconstructs the closed gas from conserved totals. To regenerate
+the CSV with NumPy and SciPy, run `python3 examples/validation/soot_ozone_ref.py`.
+The script checks Radau against BDF before writing the file.
+
 ## Capture a gas without tracking sites
 
 For a known capture probability, use a separate model with a finite local inventory.
