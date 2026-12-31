@@ -4,6 +4,30 @@
 the same dialect Cantera's `ck2yaml` emits, plus the KPP/MCM converter's dialect
 extensions. Everything below is what `src/io/cantera_yaml.jl` actually parses.
 
+## Thermodynamic conventions
+
+Existing calls to `load_mechanism(path)` keep the legacy gas constant
+(`R_GAS = 8.314` J/(mol K)) and reference pressure (`P_STD = 100000` Pa).
+To reproduce Cantera gas kinetics, select the convention at import time.
+
+```julia
+mech = load_mechanism("examples/mechanism/gri30.yaml"; convention=:cantera)
+mech.gas_constant        # R_SI = 8.31446261815324 J/(mol K)
+mech.reference_pressure  # 101325 Pa for this file
+```
+
+In this mode the loader reads each selected species' `thermo.reference-pressure`
+in Pa, bar or atm, defaulting to 1 atm. All entries must represent one pressure
+for the ideal-gas phase. The reactor's initial pressure is a separate input.
+The selected gas constant also applies to activation energies given in kelvin,
+the EOS, and gas rate expressions. Surface collisions and surface Arrhenius
+laws always use `R_SI`, as in earlier releases.
+
+For a hand-built mechanism pass `gas_constant=R_SI, reference_pressure=101325.0`
+to `Mechanism`. Numeric `KcData(rx, mech)` inherits both values. For standalone
+functions without a mechanism, pass `R=mech.gas_constant` to the molar thermodynamic
+functions, PLOG functions or the generic `rate_constant` when needed.
+
 ## Document structure
 
 ```yaml

@@ -18,19 +18,24 @@ using DynamicQuantities: Quantity, ustrip
 # The unit BOUNDARY is preserved: a Quantity-dispatch on plog_kf/dT/dP re-wraps the Float64
 # result with the reaction's rate-constant unit (conc^(1-order)·s⁻¹), so MTK's check_units
 # derives the correct call-node unit and the equation-level dim check still fires.
-const PLOG_TABLE     = Dict{Int, PlogRate}()           # id → PlogRate (params)
+const PLOG_TABLE     = Dict{Int, Tuple{PlogRate,Float64}}()  # law and its mechanism gas constant
 const PLOG_UNIT_TABLE = Dict{Int, Any}()               # id → output Quantity unit (conc^(1-order)·s⁻¹)
 const PLOG_NEXT_ID   = Ref(0)
 
+function _eval_plog(f, T, P, id)
+    kin, R = PLOG_TABLE[id]
+    return f(kin, T, P; R)
+end
+
 "Numeric PLOG k(T,P) for the registered call node; looks up reaction by id."
-plog_kf(T, P, id::Int)    = plog_rate(PLOG_TABLE[id], T, P)
-plog_kf(T::Real, P::Real, id::Int) = plog_rate(PLOG_TABLE[id], T, P)
+plog_kf(T, P, id::Int)    = _eval_plog(plog_rate, T, P, id)
+plog_kf(T::Real, P::Real, id::Int) = _eval_plog(plog_rate, T, P, id)
 "Numeric ∂k/∂T for the registered call node."
-plog_kf_dT(T, P, id::Int) = plog_dkdT(PLOG_TABLE[id], T, P)
-plog_kf_dT(T::Real, P::Real, id::Int) = plog_dkdT(PLOG_TABLE[id], T, P)
+plog_kf_dT(T, P, id::Int) = _eval_plog(plog_dkdT, T, P, id)
+plog_kf_dT(T::Real, P::Real, id::Int) = _eval_plog(plog_dkdT, T, P, id)
 "Numeric ∂k/∂P for the registered call node."
-plog_kf_dP(T, P, id::Int) = plog_dkdP(PLOG_TABLE[id], T, P)
-plog_kf_dP(T::Real, P::Real, id::Int) = plog_dkdP(PLOG_TABLE[id], T, P)
+plog_kf_dP(T, P, id::Int) = _eval_plog(plog_dkdP, T, P, id)
+plog_kf_dP(T::Real, P::Real, id::Int) = _eval_plog(plog_dkdP, T, P, id)
 
 # Quantity-dispatch: extract SI values, call the Float64 method, re-wrap with the stored
 # output unit. Invoked by MTK's check_units (get_unit walks the call node and fires this with
@@ -230,7 +235,7 @@ function symbolic_kf(kin::PlogRate, ctx::RateCtx)
     ctx.P === nothing && error("symbolic_kf(PlogRate): pressure-dependent rate needs ctx.P " *
                                "(a config with eos=:ideal_gas); got nothing.")
     id = (PLOG_NEXT_ID[] += 1)
-    PLOG_TABLE[id] = kin
+    PLOG_TABLE[id] = (kin, ctx.mech.gas_constant)
     PLOG_UNIT_TABLE[id] = _k_unit(ctx.order, 0.0)      # b=0: PLOG normalizes T via T_ref internally (matches old inliner)
     return plog_kf(ctx.T, ctx.P, id)
 end

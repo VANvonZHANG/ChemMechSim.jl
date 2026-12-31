@@ -145,12 +145,12 @@ _plog_interp_segment(k_lo, k_hi, f) = k_lo * (k_hi / k_lo)^f
  Groups same-pressure points (sum k_i(T) at each unique P) before log-log interpolation —
  Cantera semantics. Allocation-free bracket walk: only the (at most two) groups bracketing
  P are evaluated; the old evaluate-all-channels path computed and discarded the rest."
-function plog_rate(kin::PlogRate, T::Real, P::Real)
+function plog_rate(kin::PlogRate, T::Real, P::Real; R::Real=R_GAS)
     log_P = log(P / P_STD)
     st, i0, i1, j0, j1, lp_lo, lp_hi = _plog_bracket(kin, log_P)
-    k_lo = _plog_group_k(kin, i0, i1, T)
+    k_lo = _plog_group_k(kin, i0, i1, T, R)
     (st === :lo) && return k_lo
-    k_hi = _plog_group_k(kin, j0, j1, T)
+    k_hi = _plog_group_k(kin, j0, j1, T, R)
     (st === :hi) && return k_hi
     f = (log_P - lp_lo) / (lp_hi - lp_lo)
     return _plog_interp_segment(k_lo, k_hi, f)      # k_lo·(k_hi/k_lo)^f — multiplicative form
@@ -199,10 +199,10 @@ end
 
 "Sum of Arrhenius k(T) over channels i:j (one pressure group), accumulated in channel
 order — the same order (and thus the same Float64 rounding) as the old grouped-sum path."
-function _plog_group_k(kin::PlogRate, i::Int, j::Int, T::Real)
-    s = _arrhenius_body(kin.points[i].A, kin.points[i].b, kin.points[i].Ea / R_GAS, T)
+function _plog_group_k(kin::PlogRate, i::Int, j::Int, T::Real, R=R_GAS)
+    s = _arrhenius_body(kin.points[i].A, kin.points[i].b, kin.points[i].Ea / R, T)
     for m in (i + 1):j
-        s += _arrhenius_body(kin.points[m].A, kin.points[m].b, kin.points[m].Ea / R_GAS, T)
+        s += _arrhenius_body(kin.points[m].A, kin.points[m].b, kin.points[m].Ea / R, T)
     end
     return s
 end
@@ -214,12 +214,12 @@ _arrhenius_k_dkT(A, b, θ, T) = (k = A*T^b*exp(-θ/T); (k, k*(b/T + θ/T^2)))
  interpolation structure as plog_rate, with each group using Σkᵢ' instead of Σkᵢ.
  In-segment (f is P-only): ∂k/∂T = k·[(1-f)(k_lo'/k_lo) + f(k_hi'/k_hi)]. Clamps → endpoint
  group's Σkᵢ'. Allocation-free (shares _plog_bracket with plog_rate)."
-function plog_dkdT(kin::PlogRate, T::Real, P::Real)
+function plog_dkdT(kin::PlogRate, T::Real, P::Real; R::Real=R_GAS)
     log_P = log(P / P_STD)
     st, i0, i1, j0, j1, lp_lo, lp_hi = _plog_bracket(kin, log_P)
-    k_lo, dk_lo = _plog_group_k_dkT(kin, i0, i1, T)
+    k_lo, dk_lo = _plog_group_k_dkT(kin, i0, i1, T, R)
     (st === :lo) && return dk_lo
-    k_hi, dk_hi = _plog_group_k_dkT(kin, j0, j1, T)
+    k_hi, dk_hi = _plog_group_k_dkT(kin, j0, j1, T, R)
     (st === :hi) && return dk_hi
     f = (log_P - lp_lo) / (lp_hi - lp_lo)
     seg_k = k_lo^(1 - f) * k_hi^f                 # power form — verbatim from the old path
@@ -228,10 +228,10 @@ end
 
 "Per-group sums of (Σk, Σk′) over channels i:j, accumulated in channel order (same
 rounding as the old separately-summed ks/dks arrays)."
-function _plog_group_k_dkT(kin::PlogRate, i::Int, j::Int, T::Real)
-    k, dk = _arrhenius_k_dkT(kin.points[i].A, kin.points[i].b, kin.points[i].Ea / R_GAS, T)
+function _plog_group_k_dkT(kin::PlogRate, i::Int, j::Int, T::Real, R=R_GAS)
+    k, dk = _arrhenius_k_dkT(kin.points[i].A, kin.points[i].b, kin.points[i].Ea / R, T)
     for m in (i + 1):j
-        km, dkm = _arrhenius_k_dkT(kin.points[m].A, kin.points[m].b, kin.points[m].Ea / R_GAS, T)
+        km, dkm = _arrhenius_k_dkT(kin.points[m].A, kin.points[m].b, kin.points[m].Ea / R, T)
         k += km; dk += dkm
     end
     return (k, dk)
@@ -240,12 +240,12 @@ end
 "∂k/∂P for PLOG (analytic, MTK-free). In-segment:
  ∂k/∂P = k_lo^(1-f)·k_hi^f · ln(k_hi/k_lo)·(1/P)/(lp_hi−lp_lo). Clamps → 0 (k constant
  w.r.t. P outside range). Allocation-free (shares _plog_bracket with plog_rate)."
-function plog_dkdP(kin::PlogRate, T::Real, P::Real)
+function plog_dkdP(kin::PlogRate, T::Real, P::Real; R::Real=R_GAS)
     log_P = log(P / P_STD)
     st, i0, i1, j0, j1, lp_lo, lp_hi = _plog_bracket(kin, log_P)
     (st === :lo || st === :hi) && return 0.0
-    k_lo = _plog_group_k(kin, i0, i1, T)
-    k_hi = _plog_group_k(kin, j0, j1, T)
+    k_lo = _plog_group_k(kin, i0, i1, T, R)
+    k_hi = _plog_group_k(kin, j0, j1, T, R)
     f = (log_P - lp_lo) / (lp_hi - lp_lo)
     seg_k = k_lo^(1 - f) * k_hi^f                 # power form — verbatim from the old path
     return seg_k * log(k_hi / k_lo) * (1 / P) / (lp_hi - lp_lo)
@@ -337,7 +337,8 @@ struct Plain    <: ParamRole; end   # dimensionless plain value (exponent b, sca
 
 # numeric evaluation rules (MTK-free; live in data so generic rate_constant is pure Julia)
 numeric_value(::AFactor, A)  = A
-numeric_value(::KTemp,   Ea) = Ea / R_GAS
+numeric_value(::KTemp,   Ea, R=R_GAS) = Ea / R
+numeric_value(role::ParamRole, value, R) = numeric_value(role, value)
 numeric_value(::KValue,   T) = T
 numeric_value(::Plain,    v) = v
 
@@ -396,9 +397,9 @@ for the protocol overview).
 function body end
 
 "Generic numeric k_f(T) for a kinetics law that declares paramspec + body. Pure-Real, MTK-free."
-function rate_constant(kin::AbstractKinetics, T::Real)
+function rate_constant(kin::AbstractKinetics, T::Real; R::Real=R_GAS)
     spec = paramspec(kin)
-    vals = ntuple(i -> numeric_value(spec[i][2], getfield(kin, spec[i][1])), length(spec))
+    vals = ntuple(i -> numeric_value(spec[i][2], getfield(kin, spec[i][1]), R), length(spec))
     return body(kin)(vals..., T)
 end
 

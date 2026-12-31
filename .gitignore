@@ -20,3 +20,4 @@ docs/superpowers/
 # harness-created git worktrees (EnterWorktree)
 .claude/worktrees/
 .tgrep/
+/test/platinum/Manifest.toml

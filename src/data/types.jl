@@ -26,27 +26,17 @@ the ODE, default), `:algebraic_qssa` (quasi-steady-state, reserved), `:constant_
 """
 const SpeciesRole = Symbol
 
-# Molar gas constant (R = 8.314 J/(mol·K)).
-# Lives in the data layer so src/data/thermo.jl can use it WITHOUT `using` MTK;
-# types.jl is included before both thermo.jl and lowering.jl.
-"""
-    R_GAS
+"Legacy molar gas constant in J/(mol K), retained for existing mechanisms."
+const R_GAS = 8.314
 
-Molar gas constant R = 8.314 J/(mol·K), used throughout the data and lowering layers.
-"""
-const R_GAS = 8.314   # J/(mol·K)
+"Avogadro constant in mol⁻¹ (exact SI value)."
+const N_AVOGADRO = 6.02214076e23
 
-# Avogadro constant (2019 SI exact value). Needed by the YAML parser to convert
-# `quantity: molec` A-factors (KPP/MCM convention: cm-molec-s) to canonical mol.
-const N_AVOGADRO = 6.02214076e23   # 1/mol
+"SI molar gas constant in J/(mol K), used for surface kinetics and Cantera imports."
+const R_SI = 8.31446261815324
 
-# Standard-state pressure for NASA-polynomial thermo.
-# 1 bar = 1e5 Pa (modern Cantera/GRI30 ideal-gas convention; CHEMKIN historical = 1 atm = 101325).
-# Revisit if Cantera-validation ignition-delay comparison shows a systematic offset.
-"""
-    P_STD
+"Legacy standard-state pressure in Pa (1 bar)."
+const P_STD = 1.0e5
 
-Standard-state pressure, 1 bar = 1.0e5 Pa (the modern Cantera/GRI30 ideal-gas
-convention). NASA-polynomial thermo and PLOG rates normalize pressure by it.
-"""
-const P_STD = 1.0e5   # Pa
+"Default thermodynamic reference pressure of Cantera YAML species, in Pa."
+const ONE_ATM = 101325.0

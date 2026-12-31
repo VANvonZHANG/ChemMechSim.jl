@@ -62,7 +62,7 @@ function _lower_to_mtk(mech, config, checks, interfaces)
     else
         rate_param(:T, 300.0, u"K")                    # temperature parameter (isothermal)
     end
-    tcx = make_thermo_ctx(Tparam)
+    tcx = make_thermo_ctx(Tparam, mech)
     # P symbol exists iff eos=:ideal_gas (observed P under const-V; Pparam under const-P).
     # Created here (not inside _lower_with_eos) so P-needing rate laws (PLOG) can reach it via ctx.
     Pvar = config.eos === :ideal_gas ? _attach_unit(only(@variables P(t)), ChemUnits.press) : nothing
@@ -84,7 +84,7 @@ function _lower_to_mtk(mech, config, checks, interfaces)
     eqs = [D(cvars[i]) ~ _species_rhs(mech.species[i].id, mech, rates, interfaces)
            for i in eachindex(mech.species)]
     if interfaces !== nothing
-        Interfaces._add_sources!(eqs, interfaces.instances, mech, cvar, Tparam)
+        Interfaces._add_sources!(eqs, interfaces, mech, cvar, Tparam)
     end
     # Constraint-layer assembly (energy layer adds the const-V dT/dt under :adiabatic).
     eqs = append_constraint_layers!(eqs, mech, config, cvar, Tparam, rates; tcx=tcx)
@@ -170,7 +170,7 @@ function _lower_constP(mech::Mechanism, config::MechanismConfig, checks::Bool=tr
     nvar  = Dict(mech.species[i].id => nvars[i] for i in eachindex(mech.species))
     Pparam = rate_param(:P, P_STD, ChemUnits.press)
     Tsym   = is_adiabatic ? _attach_unit(only(@variables T(t)), u"K") : rate_param(:T, 300.0, u"K")
-    tcx = make_thermo_ctx(Tsym)
+    tcx = make_thermo_ctx(Tsym, mech)
     Rparam = tcx.R
     Vvar   = _attach_unit(only(@variables V(t)), ChemUnits.vol)
     meff_eqs = Any[]                     # M_eff algebraic eqs (shared across per-reaction RateCtx)

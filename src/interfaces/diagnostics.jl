@@ -63,6 +63,8 @@ function _instance_diagnostic(model, inst, u, gas, t, T, source_id, inputs)
             u[state_index(model.sys, ref.species.name)]
         elseif ref isa Bath
             ref.concentration
+        elseif ref isa Vacancy && model.site_balance === :eliminate
+            max(0.0, vacancy_concentration(model, inst.id, u))
         else
             u[state_index(model, inst.id, ref)]
         end

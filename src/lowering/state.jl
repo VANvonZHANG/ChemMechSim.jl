@@ -45,8 +45,8 @@ struct ThermoCtx
 end
 
 "Build a fresh ThermoCtx (new shared R/P° params + empty coeff cache) for one lower_to_mtk call."
-function make_thermo_ctx(T)
-    R = rate_param(:R_gas, R_GAS, u"J/(mol*K)")
-    P = rate_param(:P_std, P_STD, u"Pa")
+function make_thermo_ctx(T, mech=nothing)
+    R = rate_param(:R_gas, isnothing(mech) ? R_GAS : mech.gas_constant, u"J/(mol*K)")
+    P = rate_param(:P_std, isnothing(mech) ? P_STD : mech.reference_pressure, u"Pa")
     ThermoCtx(T, R, P, Dict{Int,Any}())
 end

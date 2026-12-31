@@ -154,7 +154,7 @@ function _reverse_rate(policy::ExplicitReverse, rx::ReactionData, mech, cvar, T,
     elseif iszero(Ea)
         A * T^b                                             # power-law k=A·T^b, no θ
     else
-        θ = rate_param(Symbol(prefix, "_theta"), Ea / R_GAS, u"K")
+        θ = rate_param(Symbol(prefix, "_theta"), Ea / ctx.mech.gas_constant, u"K")
         _arrhenius_body(A, b, θ, T)                         # full: A·T^b·exp(-θ/T)
     end
     return kr * _mass_action(rx.products, cvar)

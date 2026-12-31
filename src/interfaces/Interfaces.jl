@@ -12,7 +12,7 @@ export GasPhase, Gas, SurfacePhase, Vacancy, Adsorbate, Inventory, Bath,
        Uptake, LocalGamma, EffectiveGamma, Velocity, Sticking, Desorption, DirectHit,
        AreaFlux, VolumeRate, Coefficient, SurfaceMassAction, interface_parameter,
        InterfaceRate, dependencies, rate_basis, evaluate, rate_parameter, surface_density, coverage,
-       InterfaceSystem, couple, initial_state, diagnostics
+       InterfaceSystem, couple, initial_state, vacancy_concentration, diagnostics
 
 include("phases.jl")
 include("rates.jl")
