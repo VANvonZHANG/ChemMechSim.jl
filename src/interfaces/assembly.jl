@@ -5,11 +5,11 @@ struct InterfaceSystem{S}
     indices::Dict{Tuple{Symbol,LocalRef},Int}
     replaced::Dict{Int,Symbol}
     site_balance::Symbol
+    energy::Symbol
 end
 
-# Preserve the original positional construction of explicit systems.
-InterfaceSystem(sys, air, instances, indices, replaced) =
-    InterfaceSystem(sys, air, instances, indices, replaced, :explicit)
+InterfaceSystem(sys, air, instances, indices, replaced, site_balance=:explicit) =
+    InterfaceSystem(sys, air, instances, indices, replaced, site_balance, :isothermal)
 
 extract_system(model::InterfaceSystem) = model.sys
 function state_index(model::InterfaceSystem, id::Symbol, ref::LocalRef)
@@ -46,20 +46,46 @@ end
 _state_name(inst, ref::Inventory) = _name(:inventory, inst.id, inst.interface.id, ref.id)
 _state_name(inst, ref::SurfaceRef) = _name(:surface, inst.id, ref.phase.id, _id(ref))
 
+function _check_adiabatic(mech, instances)
+    for sp in mech.species
+        sp.thermo isa ChemMechSim.NASA7 ||
+            throw(ArgumentError("energy=:adiabatic requires NASA7 data for gas species $(sp.name)"))
+    end
+    for inst in instances
+        isempty(inst.interface.baths) ||
+            throw(ArgumentError("$(inst.id) has a fixed bath, incompatible with energy=:adiabatic"))
+        for rx in inst.interface.reactions
+            isnothing(rx.ledger) && continue
+            external = rx.ledger.external
+            !isnothing(external) && all(iszero, values(external)) ||
+                throw(ArgumentError("$(inst.id) step $(rx.id) has unknown or nonzero external exchange"))
+        end
+    end
+end
+
 """
-    couple(air, instances; site_balance=:explicit, ...)
+    couple(air, instances; energy=:isothermal, site_balance=:explicit, ...)
 
 Keep the original state layout with `:explicit`. For fixed site pools, `:eliminate`
 derives vacancy from the weighted adsorbate inventories in each instance.
+Use `energy=:adiabatic` for a closed, constant-volume gas with NASA7 data.
+The gas and all interfaces share one temperature. Only the gas stores energy.
 """
 function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}(),
-                site_balance=:explicit)
+                site_balance=:explicit, energy=nothing)
     site_balance in (:explicit, :eliminate) ||
         throw(ArgumentError("site_balance must be :explicit or :eliminate"))
+    isnothing(energy) || energy in (:isothermal, :adiabatic) ||
+        throw(ArgumentError("energy must be :isothermal or :adiabatic"))
     mech = air.mech
-    isempty(instances) && isempty(replaces) &&
-        return ChemPhaseSystem(mech; config=convenience_config(mode), checks)
+    if isempty(instances) && isempty(replaces)
+        config = convenience_config(mode === :kinetic && energy === :adiabatic ? :adiabatic_constV : mode)
+        isnothing(energy) || energy === config.energy ||
+            throw(ArgumentError("energy=$energy conflicts with gas mode=$mode"))
+        return ChemPhaseSystem(mech; config, checks)
+    end
     mode === :kinetic || throw(ArgumentError("coupled interfaces require mode=:kinetic (eos=:off)"))
+    energy = something(energy, :isothermal)
     replaced = Dict{Int,Symbol}()
     for (j, source) in replaces
         j in eachindex(mech.reactions) && !haskey(replaced, j) && !(source in values(replaced)) ||
@@ -93,7 +119,13 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
             throw(ArgumentError("inconsistent charge for gas $(_id(gas))"))
     end
     plan = (; instances=collect(InterfaceInstance, instances), replaced, site_balance)
-    sys = ChemMechSim._lower_to_mtk(mech, convenience_config(mode), checks, plan)
+    config = if energy === :adiabatic
+        _check_adiabatic(mech, plan.instances)
+        ChemMechSim.MechanismConfig(; energy, constraint=:constant_volume, thermo_data=:nasa7)
+    else
+        convenience_config(mode)
+    end
+    sys = ChemMechSim._lower_to_mtk(mech, config, checks, plan)
     rows = Dict(getname(s) => i for (i, s) in enumerate(unknowns(sys)))
     indices = Dict{Tuple{Symbol,LocalRef},Int}()
     for inst in plan.instances, ref in inst.interface.refs
@@ -101,7 +133,7 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
         site_balance === :eliminate && ref isa Vacancy && continue
         indices[inst.id, ref] = rows[_state_name(inst, ref)]
     end
-    return InterfaceSystem(sys, air, plan.instances, indices, replaced, site_balance)
+    return InterfaceSystem(sys, air, plan.instances, indices, replaced, site_balance, energy)
 end
 
 _geometry_name(inst) = _name(:geometry, inst.id)

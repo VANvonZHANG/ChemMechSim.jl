@@ -1,8 +1,10 @@
 # Gas, wall and aerosol chemistry
 
 Use `ChemMechSim.Interfaces` to add reversible adsorption or one-way capture to a gas mechanism.
-Each wall or particle population owns its inventory. All instances exchange material with the same gas
-in one isothermal solve. The original gas species alone contribute to third-body concentrations.
+Each wall or particle population owns its inventory. All instances share the gas and a
+single temperature. The default solve is isothermal. Choose `energy=:adiabatic` to let
+the temperature evolve in a closed, constant-volume reactor. Only gas species contribute
+to the third-body concentrations and the heat capacity.
 
 ## Add a wall
 
@@ -37,11 +39,84 @@ d.coverages[Hs]
 ```
 
 The final hydrogen coverage is about 0.01949. Run `julia --project=. examples/interfaces/wall.jl`
-to print the coverage and the site residual. Pass the same temperature in kelvin to the solve and
-to `diagnostics`. The diagnostic steps include the area flux `j`, volume rate `R`, and signed
-source terms `νR` for reactions that consume or release the selected gas. Net desorption gives
+to print the coverage and the site residual. For an isothermal wall, pass the same temperature
+in kelvin to the solve and to `diagnostics`. The diagnostic steps include the area flux `j`,
+volume rate `R`, and signed source terms `νR` for reactions that consume or release the
+selected gas. Net desorption gives
 a negative `gamma_net`. Zero area, zero gas concentration, or an unspecified molecular weight
 makes this ratio `missing`.
+
+## Solve for the temperature
+
+To run the hydrogen wall above adiabatically, change the energy mode and build a
+fresh initial state. Either vacancy representation works with either energy mode.
+
+```julia
+closed = couple(air, [wall]; energy=:adiabatic, site_balance=:eliminate, checks=true)
+initial = initial_state(closed, gas_u0)
+hot = simulate(closed, (0.0, 1e-4); u0=initial, temperature=900.0,
+               solver=Rodas5P(), reltol=1e-9, abstol=1e-18)
+iT = state_index(extract_system(closed), "T")
+T_end = hot.u[end][iT]
+wall_end = diagnostics(closed, hot.u[end], hot.t[end]; instance_id=:wall, gas=H)
+```
+
+Both `simulate` and `build_problem` take the initial temperature in kelvin via
+`temperature`. Leave `T` out of `u0` and `params`. The solver advances one temperature
+state alongside the gas concentrations and interface inventories. Diagnostics use
+the temperature in the supplied state. Passing a second temperature raises an error.
+
+For a gas source ``S_i = dC_i/dt`` in mol/(m³ s), the internal energy per volume
+and temperature equation are
+
+```math
+U_g/V = \sum_i C_i (h_i - RT), \qquad
+\frac{dT}{dt} = -\frac{\sum_i (h_i-RT) S_i}{\sum_i C_i (c_{p,i}-R)}.
+```
+
+Here ``R`` is the mechanism's gas constant. Each sum runs over the gas species.
+Each source includes the active gas reactions
+and every wall or particle contribution, with the area conversion already applied.
+Replacing a gas row removes its original contribution to both concentration and
+energy. The solid and adsorbed layer store no energy in this model. No separate
+heat of adsorption enters the equation. A pure surface rearrangement therefore
+leaves the gas temperature unchanged. Use a different energy model if catalyst
+thermal inertia, heat transfer or a separate solid temperature matters.
+
+Supply NASA7 data for every gas species. Set the gas constant and thermochemistry
+on the mechanism before coupling. The default convention and `convention=:cantera`
+both work. Initial temperature and gas heat capacity per volume must be finite
+and positive. The temperature equation checks both during integration, even if
+the solver ignores `isoutofdomain`. Fixed baths and steps with unknown or nonzero
+external exchange are incompatible with a closed reactor.
+
+With interfaces, keep `mode=:kinetic`, the default `jac_strategy=:none` and
+`param_vjp=false`. This path has no pressure state or EOS. With no instances,
+`couple(air, []; energy=:adiabatic)` returns the ordinary gas-only
+`:adiabatic_constV` system. Follow its existing convention of setting `u0["T"]`.
+
+### Check the energy balance
+
+Run `julia --project=. examples/interfaces/adiabatic_wall.jl` for a wall that
+converts two idealized isomers. There are no gas reactions. A wall area per
+volume of 2 m⁻¹ and a capture velocity of 0.5 m/s give a first-order loss of
+1 s⁻¹. With equal molar heat capacities of 3R and an internal energy difference
+of R × 600 K, the gas warms from 600 K to 772.932943 K in two seconds.
+
+Run `julia --project=. -e 'using Pkg; Pkg.test()'` to check the analytical
+heating and cooling trajectories, the inactive wall and the coupled balances.
+The catalytic test replaces one gas row, keeps another active and splits the
+wall into two half-area instances. It checks internal energy, elements, sites
+and the instantaneous rates in both vacancy representations.
+
+On Julia 1.12.7 the largest temperature error in the three analytical cases
+was 5.70 × 10⁻¹⁰ K. With the wall switched off, every initial derivative
+was exactly zero. The four catalytic configurations reached 1193.134699 K
+from 600 K in one second. Over the 21 samples per configuration, the maximum
+internal energy drift divided by the initial heat capacity per volume times
+initial temperature was 3.81 × 10⁻¹³. The maximum relative site and element
+residuals were 2.78 × 10⁻¹⁶ and 4.44 × 10⁻¹⁶. The full platinum comparison
+uses a separate environment described in `test/platinum/README.md`.
 
 ## Specify the initial inventory
 
@@ -82,6 +157,7 @@ To hold a reactant concentration constant, create
 `feed = Bath(:feed, composition_of=H, concentration=2.7e-5)`. Declare
 `adjacent=(air, feed)` and replace `H` with `feed` in the wall steps and sticking law.
 The bath contributes to `step.exchange` and has no differential equation.
+Use fixed baths only with the isothermal energy mode.
 
 ## Oxidize benzo[a]pyrene on soot
 

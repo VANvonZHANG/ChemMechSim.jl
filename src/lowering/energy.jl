@@ -64,6 +64,25 @@ end
 _cv_sum_constV(mech::Mechanism, cvar, T, tcx) =
     sum(cvar[sp.id] * (_cp_over_R(sp.thermo, T, sp.id, tcx) - 1) * tcx.R for sp in mech.species)
 
+"Check the denominator in the generated RHS even for solvers that ignore isoutofdomain."
+function _checked_cv(T::Real, cv::Real)
+    isfinite(T) && T > 0 || throw(DomainError(T, "gas temperature must be finite and positive"))
+    isfinite(cv) && cv > 0 || throw(DomainError(cv, "gas heat capacity per volume must be finite and positive"))
+    return cv
+end
+_checked_cv(T::Quantity, cv::Quantity) = cv
+@register_symbolic _checked_cv(T, cv)
+@register_derivative _checked_cv(T, cv) 1 0
+@register_derivative _checked_cv(T, cv) 2 1
+
+"Use the assembled gas rows before MTK reorders states. Local inventories store no energy."
+function _coupled_energy_constV(mech, cvar, T, eqs, tcx)
+    source = sum((_h_over_RT(sp.thermo, T, sp.id, tcx) - 1) * eqs[i].rhs
+                 for (i, sp) in enumerate(mech.species))
+    cv = _cv_sum_constV(mech, cvar, T, tcx)
+    return ModelingToolkit.D(T) ~ -tcx.R * T * source / _checked_cv(T, cv)
+end
+
 "Const-V adiabatic energy RHS dT/dt (the expression, not the equation). Refactored out so the
  P-ODE can reuse it without duplicating the Σⱼ rⱼ·Δūⱼ / Σᵢ cᵢ·cvᵢ expression."
 function _energy_rhs_constV(mech::Mechanism, cvar, T, rates, tcx)
