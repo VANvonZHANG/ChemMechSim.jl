@@ -5,6 +5,8 @@
 using ChemMechSim
 using ModelingToolkit: unknowns, getname
 
+const _GRI30_YAML = joinpath(@__DIR__, "..", "examples", "mechanism", "gri30.yaml")
+
 "Brusselator mechanism (programmatic path): ∅→X, 2X+Y→3X, X→Y, X→∅."
 function _brusselator_mech()
     X = SpeciesData(id=1, name="X"); Y = SpeciesData(id=2, name="Y")
