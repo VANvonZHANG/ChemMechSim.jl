@@ -1,10 +1,9 @@
 # Validation — ChemMechSim.jl vs Cantera
 
 Scripts that validate ChemMechSim against [Cantera](https://cantera.org/) on real
-mechanisms (GRI30, H2-O2, FFCM2, Aramco 3.0). **Cantera is not a CI dependency** —
-the Python scripts here generate reference CSVs that are then compared (offline) with
-ChemMechSim output. All generated artifacts (CSVs, figures, `validation_errors.txt`)
-are written under `output/` and gitignored; `output/` is created on first run.
+mechanisms (GRI30, H2-O2, FFCM2, Aramco 3.0). The gas-phase scripts generate
+reference CSVs for offline comparison with ChemMechSim output. Their CSVs,
+figures and `validation_errors.txt` go to the ignored `output/` directory.
 
 ## Setup
 
@@ -67,9 +66,8 @@ export_species.jl      ChemMechSim species export (workflow B, step 2)
 plot_validation.py     Combined figures + error table (workflow B, step 3)
 ```
 
-## PLOG rate validation
+## PLOG and soot tests
 
-Not in this directory — PLOG `kf` is validated in the **test suite**
-(`test/test_plog.jl`, "Phase 6 T5: PLOG rate vs Cantera") against
-`test/data/plog_ref_rates.csv`. The CSV is regenerable via `test/tools/plog_ref.py`
-(run manually with Cantera installed).
+The package tests run [the Cantera PLOG generator](../../test/tools/plog_ref.py)
+and [the SciPy soot generator](soot_ozone_ref.py) in temporary directories.
+See the [test setup and offline replay instructions](../../docs/src/validation.md#plog-and-soot-test-references).

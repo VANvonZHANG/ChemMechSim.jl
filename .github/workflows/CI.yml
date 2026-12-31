@@ -24,6 +24,10 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install cantera==3.2.0 scipy==1.17.1
       - uses: julia-actions/julia-runtest@v1
 
   platinum:

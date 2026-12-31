@@ -37,8 +37,7 @@ framework. Read in this order; each assumes the one before it.
 
 ## validation/ — ChemMechSim vs Cantera
 
-Two complementary workflows; both need `pip install cantera` (Cantera is **not** a CI
-dependency — only the generated CSVs are committed/used).
+Both gas-phase workflows use Cantera to generate local reference data.
 
 **A. Per-mechanism ignition (interactive, single mechanism, CairoMakie plot):**
 
@@ -57,9 +56,8 @@ max |dT/dt|.
 
 See [`validation/README.md`](validation/README.md) for details.
 
-> **PLOG rate validation** lives in the test suite, not here: `test/test_plog.jl`
-> ("Phase 6 T5") compares `plog_rate` against Cantera kf committed in
-> `test/data/plog_ref_rates.csv`, regenerable via `test/tools/plog_ref.py`.
+The [PLOG and soot tests](../docs/src/validation.md#plog-and-soot-test-references)
+generate independent reference tables at test time.
 
 ## perf/
 

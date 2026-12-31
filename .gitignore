@@ -10,6 +10,9 @@ coverage/
 __pycache__/
 *.pyc
 
+# Runtime data for independent PLOG and soot tests
+/build/test-references/
+
 # generated plot output (examples/demos/brusselator.jl writes this)
 examples/demos/*.png
 

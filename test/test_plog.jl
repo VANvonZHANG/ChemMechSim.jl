@@ -112,11 +112,19 @@ end
     @test_throws ErrorException ChemMechSim.ChemPhaseSystem(mech; config=MechanismConfig())
 end
 
+include("reference_csv.jl")
+
 @testset "Phase 6 T5: PLOG rate vs Cantera" begin
     using DelimitedFiles
     mech = load_mechanism(joinpath(@__DIR__, "data", "plog_minimal.yaml"))
     kin = mech.reactions[1].kinetics
-    data = readdlm(joinpath(@__DIR__, "data", "plog_ref_rates.csv"), ',')[2:end, :]  # skip header; T_K,P_Pa,k_fwd
+    generator = joinpath(@__DIR__, "tools", "plog_ref.py")
+    data, header = with_reference_csv(generator, "plog_ref_rates.csv") do file
+        readdlm(file, ',', Float64; header=true)
+    end
+    @test vec(header) == ["T_K", "P_Pa", "k_fwd"]
+    @test size(data) == (30, 3)
+    @test length(unique(eachrow(data[:, 1:2]))) == 30
     maxrel = 0.0
     for i in 1:size(data, 1)
         k_cms = plog_rate(kin::PlogRate, data[i, 1], data[i, 2])

@@ -135,6 +135,7 @@ version (`FieldError: initials`) — always wrap with `flat_to_mtk`.
 
 ## Documentation
 
+- [PLOG and soot test setup](docs/src/validation.md#plog-and-soot-test-references) covers Python dependencies and offline replay.
 - [`examples/README.md`](examples/README.md) — guided tour: demo learning path, validation
   workflows vs Cantera, performance benchmarks
 - User documentation: <https://vanvonzhang.github.io/ChemMechSim.jl> — getting started
