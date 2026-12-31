@@ -161,7 +161,10 @@ plain
 
 ```@docs
 load_mechanism
+initial_state
 gas_rates
+surface_rates
+surface_coverages
 convert_afactor
 ea_to_J_per_mol
 ```

@@ -1,5 +1,26 @@
 _capacity(inst) = inst.area_per_volume * inst.interface.surface.site_density
 
+function _surface_fractions(inst, fractions)
+    refs = inst.interface.refs
+    declared = Dict(_id(r) => r for r in refs if r isa SurfaceRef)
+    θ = Dict{SurfaceRef,Float64}()
+    for (key, value) in fractions
+        ref = key isa Union{Symbol,AbstractString} ? get(declared, Symbol(key), nothing) : key
+        ref isa SurfaceRef && ref in refs && !haskey(θ, ref) ||
+            throw(ArgumentError("$(inst.id) coverages has unknown or duplicate species $key"))
+        θ[ref] = _probability(value, "$(inst.id) coverage $(_id(ref))")
+    end
+    surface = inst.interface.surface
+    isnothing(surface) && return θ
+    total = sum(values(θ))
+    if _has_vacancy(surface) && !haskey(θ, Vacancy(surface)) && total <= 1
+        θ[Vacancy(surface)] = 1 - total
+    elseif !isapprox(total, 1; rtol=1e-12)
+        throw(ArgumentError("$(inst.id) coverages sum to $total, expected 1. Specify vacancies to fill free sites"))
+    end
+    return θ
+end
+
 function initial_state(model::InterfaceSystem, gas_u0; coverages=Dict(), inventories=Dict())
     u0 = Dict(String(k) => _nonnegative(v, ChemUnits.conc, k) for (k, v) in gas_u0)
     length(u0) == length(gas_u0) &&
@@ -10,29 +31,21 @@ function initial_state(model::InterfaceSystem, gas_u0; coverages=Dict(), invento
             throw(ArgumentError("unknown interface instance $id"))
     end
     for inst in model.instances
-        θ = get(coverages, inst.id, Dict())
+        θ = _surface_fractions(inst, get(coverages, inst.id, Dict()))
         inventory = get(inventories, inst.id, Dict())
         refs = inst.interface.refs
-        for ref in keys(θ)
-            ref isa Adsorbate && ref in refs ||
-                throw(ArgumentError("$(inst.id) coverages must refer to its adsorbates"))
-        end
         for ref in keys(inventory)
             ref isa Inventory && ref in refs ||
                 throw(ArgumentError("$(inst.id) invalid inventory"))
         end
-        occupied = sum(x -> _probability(x, "$(inst.id) coverage"), values(θ); init=0.0)
-        occupied <= 1 || throw(ArgumentError("$(inst.id) coverage exceeds one"))
         for ref in refs
             ref isa LocalRef || continue
             model.site_balance === :eliminate && ref isa Vacancy && continue
             name = String(_state_name(inst, ref))
             u0[name] = if ref isa Inventory
                 _nonnegative(get(inventory, ref, 0.0), ChemUnits.conc, name)
-            elseif ref isa Vacancy
-                _capacity(inst) * (1 - occupied)
             else
-                _capacity(inst) * get(θ, ref, 0.0) / ref.sites
+                _capacity(inst) * get(θ, ref, 0.0) / _sites(ref)
             end
         end
     end
@@ -59,7 +72,7 @@ end
 
 function _heat_capacity(model)
     mech = model.air.mech
-    gas = [(state_index(model.sys, sp.name), sp.thermo::ChemMechSim.NASA7) for sp in mech.species]
+    gas = [(state_index(model.sys, sp.name), sp.thermo::ChemMechSim.ThermoModel) for sp in mech.species]
     return (u, T) -> mech.gas_constant * sum(u[i] * (ChemMechSim.cp_over_R(th, T) - 1)
                                              for (i, th) in gas)
 end

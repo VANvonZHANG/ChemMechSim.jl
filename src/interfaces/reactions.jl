@@ -16,6 +16,7 @@ function _totals(id, side, families)
         atoms = isnothing(families) ? _elements(ref) :
             (String(name) => weights[ref] for (name, weights) in families)
         !isnothing(families) || ref isa Vacancy || !isempty(atoms) ||
+            (ref isa Adsorbate && !isnothing(ref.phase.definition)) ||
             throw(ArgumentError("$id has no element data for $(_id(ref))"))
         for (atom, count) in atoms
             totals[atom] = get(totals, atom, 0.0) + ν * count
@@ -211,11 +212,12 @@ struct Interface
         air = only(gases)
         all(b -> b.gas.phase === air, baths) && allunique(b.id for b in baths) ||
             throw(ArgumentError("$id invalid or duplicate bath"))
-        isempty(reactions) && throw(ArgumentError("$id has no reactions"))
+        imported = !isnothing(surface) && !isnothing(surface.definition)
+        isempty(reactions) && !imported && throw(ArgumentError("$id has no reactions"))
         allunique(rx.id for rx in reactions) || throw(ArgumentError("$id duplicate step id"))
         _check_paths(id, reactions)
         refs = SpeciesRef[]
-        surface === nothing || push!(refs, Vacancy(surface))
+        surface === nothing || imported || push!(refs, Vacancy(surface))
         for ref in species
             ref isa LocalRef || throw(ArgumentError("$id species must be local"))
             _check_ref(ref, air, baths, surface, id)
@@ -238,14 +240,18 @@ struct InterfaceInstance
     id::Symbol
     interface::Interface
     area_per_volume::Float64
+    radius::Union{Nothing,Float64}
+    number_density::Union{Nothing,Float64}
     film::Union{Nothing,GasFilm}
 
     function InterfaceInstance(id::Symbol, interface::Interface; area_per_volume=nothing,
                                radius=nothing, number_density=nothing, film=nothing)
         if !isnothing(number_density)
             isnothing(area_per_volume) || throw(ArgumentError("$id duplicate area definition"))
-            r = _positive(radius, u"m", "$id radius")
-            area_per_volume = 4π * r^2 * _nonnegative(number_density, u"m^-3", "$id number_density")
+            isnothing(radius) && throw(ArgumentError("$id number_density requires radius"))
+            radius = _positive(radius, u"m", "$id radius")
+            number_density = _nonnegative(number_density, u"m^-3", "$id number_density")
+            area_per_volume = 4π * radius^2 * number_density
         elseif !isnothing(radius)
             throw(ArgumentError("$id radius requires number_density"))
         elseif isnothing(area_per_volume)
@@ -266,6 +272,6 @@ struct InterfaceInstance
                     throw(ArgumentError("$(rx.id) GasFilm requires LocalGamma uptake"))
             end
         end
-        new(id, interface, area, film)
+        new(id, interface, area, radius, number_density, film)
     end
 end

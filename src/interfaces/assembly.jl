@@ -24,7 +24,8 @@ function vacancy_concentration(model::InterfaceSystem, id::Symbol, u)
     inst = only(i for i in model.instances if i.id === id)
     surface = inst.interface.surface
     isnothing(surface) && throw(ArgumentError("$id has no site pool"))
-    model.site_balance === :explicit && return u[state_index(model, id, Vacancy(surface))]
+    vacancy = Vacancy(surface)
+    model.site_balance === :explicit && return u[state_index(model, id, vacancy)]
     return _capacity(inst) - sum(r.sites * u[state_index(model, id, r)]
         for r in inst.interface.refs if r isa Adsorbate; init=0.0)
 end
@@ -48,8 +49,8 @@ _state_name(inst, ref::SurfaceRef) = _name(:surface, inst.id, ref.phase.id, _id(
 
 function _check_adiabatic(mech, instances)
     for sp in mech.species
-        sp.thermo isa ChemMechSim.NASA7 ||
-            throw(ArgumentError("energy=:adiabatic requires NASA7 data for gas species $(sp.name)"))
+        sp.thermo isa ChemMechSim.ThermoModel ||
+            throw(ArgumentError("energy=:adiabatic requires thermo data for gas species $(sp.name)"))
     end
     for inst in instances
         isempty(inst.interface.baths) ||
@@ -68,7 +69,7 @@ end
 
 Keep the original state layout with `:explicit`. For fixed site pools, `:eliminate`
 derives vacancy from the weighted adsorbate inventories in each instance.
-Use `energy=:adiabatic` for a closed, constant-volume gas with NASA7 data.
+Use `energy=:adiabatic` for a closed, constant-volume gas with thermo data.
 The gas and all interfaces share one temperature. Only the gas stores energy.
 """
 function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}(),
@@ -109,6 +110,13 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
     for sp in mech.species
         if sp.name in ("T", "P") || startswith(sp.name, "M_eff_") || startswith(sp.name, "ifc_")
             throw(ArgumentError("gas species $(sp.name) conflicts with a reserved symbol"))
+        end
+    end
+    if site_balance === :eliminate
+        for inst in instances
+            surface = inst.interface.surface
+            isnothing(surface) || _has_vacancy(surface) ||
+                throw(ArgumentError("$(inst.id) phase $(surface.id) requires vacancies for site_balance=:eliminate"))
         end
     end
     charges = Dict{Int,Int}()
@@ -156,6 +164,9 @@ function _progress(inst, c, T, symbolic, inputs=nothing)
     area = _parameter(prefix, :area, inst.area_per_volume, u"m^-1")
     density = chem.surface === nothing ? nothing :
         _parameter(prefix, :density, chem.surface.site_density, u"mol/m^2")
+    radius = isnothing(inst.radius) ? nothing : _parameter(prefix, :radius, inst.radius, u"m")
+    number = isnothing(inst.number_density) ? nothing :
+        _parameter(prefix, :number_density, inst.number_density, u"m^-3")
     label(rx) = bind(_rate_name(inst, rx))
     factors = Dict{GasRef,eltype(values(c))}()
     if inst.film !== nothing
@@ -170,12 +181,17 @@ function _progress(inst, c, T, symbolic, inputs=nothing)
     end
     return map(chem.reactions) do rx
         f = inst.film === nothing ? 1.0 : factors[rx.law.gas]
-        view = RateView(c, T, area, density, f, rx.reactants, rx.orders, label(rx))
-        if rate_basis(rx.law) === :area
-            j = !symbolic && iszero(area) ? 0.0 : _weight(rx) * evaluate(rx.law, view)
-            return (; rx, view, j, R=area * j)
+        view = RateView(c, T, area, density, f, rx.reactants, rx.orders, label(rx), radius, number)
+        rate_basis(rx.law) === :volume && return (; rx, view, j=missing, R=evaluate(rx.law, view))
+        terms = !symbolic && rx.law isa SurfaceArrhenius ? _surface_terms(rx.law, view) : nothing
+        j = if !symbolic && iszero(area)
+            0.0
+        elseif isnothing(terms)
+            _weight(rx) * evaluate(rx.law, view)
+        else
+            terms.net
         end
-        return (; rx, view, j=missing, R=evaluate(rx.law, view))
+        return (; rx, view, j, R=area * j, terms)
     end
 end
 
@@ -209,7 +225,7 @@ function _add_sources!(eqs, plan, mech, cvar, T)
                 capacity
             else
                 occupied = sum(r.sites * c[r] for r in ads)
-                max(capacity, occupied) - occupied
+                isnothing(surface.definition) ? max(capacity, occupied) - occupied : capacity - occupied
             end
             c[Vacancy(surface)] = free
         end

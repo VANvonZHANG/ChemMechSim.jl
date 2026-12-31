@@ -71,7 +71,7 @@ needs_T(::InterfaceRate) = true
 needs_T(law::Uptake) = !(law.capture isa Velocity)
 needs_T(::Union{Desorption,AreaFlux,VolumeRate}) = false
 
-struct RateView{C,T,A,S,F,P}
+struct RateView{C,T,A,S,F,P,G}
     concentrations::C
     temperature::T
     area::A
@@ -80,7 +80,12 @@ struct RateView{C,T,A,S,F,P}
     reactants::Dict{SpeciesRef,Float64}
     orders::Dict{SpeciesRef,Float64}
     prefix::P
+    radius::G
+    number_density::G
 end
+
+RateView(c, T, a, s, f, reactants, orders, prefix) =
+    RateView(c, T, a, s, f, reactants, orders, prefix, nothing, nothing)
 
 Base.getindex(view::RateView, ref::SpeciesRef) = view.concentrations[ref]
 surface_density(view::RateView, ref::SurfaceRef) = view[ref] / view.area

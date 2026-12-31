@@ -15,6 +15,11 @@ chemical-kinetics modeling.
 > SciML solve chain are implemented and validated against Cantera. For a first tour of the
 > API see `examples/demos/brusselator.jl`.
 
+Read a shared ideal gas and its surfaces with `load_mechanism`, then install
+each wall or particle population on a `BatchReactor`. See the [Cantera YAML
+guide](docs/src/interfaces.md), [platinum example](examples/interfaces/cantera_batch.jl)
+and [multi-file example](examples/interfaces/cantera_particles.jl).
+
 ## Quick start
 
 ```julia
