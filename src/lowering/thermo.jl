@@ -1,43 +1,22 @@
-# Thermodynamic lowering: NASA7 symbolic cp/h/g for a unit-bearing
-# temperature, the equilibrium constant K_c(T) = exp(-Δg°/RT)·(P°/RT)^Δν, and the reverse-rate
-# policy machinery (_net_rate + _reverse_rate for Irreversible / ThermoReverse / ExplicitReverse).
-# symbolic_kf (kinetics.jl) supplies the forward rate constant so ThermoReverse can form kr=kf/Kc.
-# The per-species NASA7 coefficient set is cached in ctx.coeff_cache (state.jl RateCtx/ThermoCtx)
-# so cp/R, h/RT, g/RT share one set of parameters per lower_to_mtk call.
-
 using ModelingToolkit: @register_symbolic, @register_derivative
 using DynamicQuantities: Quantity, ustrip
 
-# —— Opaque K_c call node ————————————————————————————————————————
-# ThermoReverse's kr = kf/K_c inlines a NASA7 Gibbs polynomial at scale (Aramco 479 reverse
-# rxn → build_function / dual-RHS compile explosion). Emit K_c's NASA7 part (exp(-Δg°/RT)) as a
-# registered call node with a registered analytic ∂/∂T (sin→cos pattern), mirroring plog_kf.
-#
-# SPLIT DESIGN (opaque NASA7 + inlined P°/RT factor):
-#   K_c(T) = exp(-Δg°/RT) · (P°/(R·T))^Δν
-#           └── keq(T,id) ──┘   └── inlined symbolic ──┘
-# The NASA7 polynomial `exp(-Δg°/RT)` is the part that blows up at scale — it lives in the
-# opaque call node. The (P°/RT)^Δν factor is a trivial 1-term expression; it is inlined with
-# proper symbolic units (P_std, R_gas, T params from ctx). This split is REQUIRED for the unit
-# check: MTK's get_unit probes the registered function ONCE with id=1 (the unitless Quantity
-# for the literal arg) and assigns that unit to EVERY call node, so the call node's unit must
-# be INVARIANT across reactions. exp(-Δg°/RT) is always dimensionless → invariant. Putting
-# conc^Δν inside the opaque node would make the unit rxn-specific → MTK gets it wrong for any
-# reaction whose dnu ≠ KEQ_TABLE[1].dnu. The inlined (P°/RT)^Δν carries the conc^Δν unit via
-# standard symbolic unit arithmetic (Pa / (J/(mol·K) · K) → mol/m^3 = conc).
-const KEQ_TABLE    = Dict{Int, KcData}()       # id → KcData (NASA7 + stoich)
+# MTK probes a single unit per opaque function, so keq contains only the
+# dimensionless Gibbs factor. The reaction-specific concentration power stays symbolic.
+const KEQ_TABLE = Dict{Int,Union{KcData{NASA7},KcData{ThermoModel}}}()
 const KEQ_NEXT_ID  = Ref(0)
 
-"Numeric exp(-Δg°/RT) for the registered call node; looks up reaction by id.
- This is the DIMENSIONLESS NASA7 part of K_c; the (P°/RT)^Δν factor is inlined by _reverse_rate."
+"Dimensionless Gibbs factor for the registered reaction."
 keq(T, rxid::Int)    = exp(-_delta_g_over_RT_data(KEQ_TABLE[rxid], T))
-keq(T::Real, rxid::Int) = exp(-_delta_g_over_RT_data(KEQ_TABLE[rxid], T))
+keq(T::Real, rxid::Int)::promote_type(typeof(T), Float64) =
+    exp(-_delta_g_over_RT_data(KEQ_TABLE[rxid], T))
 "Numeric ∂/∂T of exp(-Δg°/RT) for the registered call node."
 keq_dT(T, rxid::Int) = _keq_dimless_dT(KEQ_TABLE[rxid], T)
-keq_dT(T::Real, rxid::Int) = _keq_dimless_dT(KEQ_TABLE[rxid], T)
+keq_dT(T::Real, rxid::Int)::promote_type(typeof(T), Float64) =
+    _keq_dimless_dT(KEQ_TABLE[rxid], T)
 
 # Data-layer Δg°/RT (sum of ν·g_over_RT) and its T-derivative. Used by the opaque keq node so
-# the lowering layer does NOT re-invoke the symbolic NASA7 polynomial (the whole point).
+# the lowering layer does NOT re-invoke the symbolic Gibbs polynomials.
 function _delta_g_over_RT_data(kcd::KcData, T)
     g = 0.0
     for (th, nu) in kcd.prod;  g += nu * g_over_RT(th, T); end
@@ -129,7 +108,7 @@ function _reverse_rate(::ThermoReverse, rx, mech, cvar, T, kf, ctx)
     id = (KEQ_NEXT_ID[] += 1)
     KEQ_TABLE[id] = KcData(rx, mech)
     dnu = sum(values(rx.products)) - sum(values(rx.reactants))
-    # K_c(T) = exp(-Δg°/RT) · (P°/(R·T))^Δν. The NASA7 polynomial exp(-Δg°/RT) is the OPAQUE
+    # K_c(T) = exp(-Δg°/RT) · (P°/(R·T))^Δν. The Gibbs factor exp(-Δg°/RT) is the OPAQUE
     # call node (the part that blows up at scale); the (P°/RT)^Δν factor is inlined symbolically
     # so the conc^Δν unit is derived by standard symbolic unit arithmetic (MTK's per-call-node
     # unit probe is invariant — see keq docstring above). For Δν=0 the factor is 1 (skipped).
@@ -182,31 +161,37 @@ function _delta_g_over_RT(mech::Mechanism, rx::ReactionData, T, ctx)
     return g
 end
 
-"Dimensionless g/RT from NASA7 thermo. For plain Real T (e.g. the numeric K_c test)
- delegates directly to the data-layer g_over_RT. For a symbolic/unit-bearing T (the
- K-param in lowering) the NASA7 coefficients must carry unit metadata so each polynomial
- term is dimensionless under MTK's dim check: a2..a5 absorb powers of K^-n (so a_i·T^i is
- dimensionless), a6 has unit K (so a6/T is dimensionless), a1/a7 are dimensionless. Tmid
- also needs unit K for the range comparison. Coefficients are created as unit-bearing
- rate_params (default = stored value, metadata unit) so MTK's dim check validates but the
- generated code uses plain Float64s. `sid` names params uniquely per species. Verified
- 2026-06-26: K_c = exp(-Δg°/RT) is dimensionless and passes the dim check. NOTE: Num <: Real
- in Julia, so the symbolic method is dispatched via T::Num (more specific than Real)."
-_g_over_RT(m::NASA7, T::Real, sid, ctx) = g_over_RT(m, T)
+function _nasa7_coeffs(m::NASA7, T::Num)
+    m.low_coeffs == m.high_coeffs && return m.low_coeffs
+    return map((a, b) -> ifelse(T <= m.Tmid, a, b), m.low_coeffs, m.high_coeffs)
+end
 
-"Dimensionless g/RT from NASA7 thermo for a symbolic/unit-bearing T (the K-param in lowering).
- Materializes unit-bearing coefficients (cached in ctx.coeff_cache via _nasa7_coeffs_sym), then
- calls the data-layer _nasa7_h and _nasa7_s bodies (single polynomial definition; T2 dedup).
- The s/R log term needs a dimensionless argument for MTK's dim check, so log(T) from _nasa7_s
- is replaced with log(T/T_ref) where T_ref = 1 K (numerically identical; verified 2026-06-29)."
+function _region(m, T::Num)
+    coeffs = last(m.data)
+    for i in length(m.data)-1:-1:1
+        lower = m isa NASA9 ? T < m.ranges[i+1] : T <= m.ranges[i+1]
+        coeffs = map((a, b) -> ifelse(lower, a, b), m.data[i], coeffs)
+    end
+    return coeffs
+end
+
+function _temperature_number(T::Num, sid, ctx)
+    unit = get!(ctx.coeff_cache, sid) do
+        rate_param(Symbol("Tref_sp", sid), 1.0, u"K")
+    end
+    return T/unit
+end
+
+_g_over_RT(m::ThermoModel, T::Real, sid, ctx) = g_over_RT(m, T)
+_g_over_RT(m::ThermoModel, T::Num, sid, ctx) = g_over_RT(m, _temperature_number(T, sid, ctx))
+_cp_over_R(m::ThermoModel, T::Num, sid, ctx) = cp_over_R(m, _temperature_number(T, sid, ctx))
+_h_over_RT(m::ThermoModel, T::Num, sid, ctx) = h_over_RT(m, _temperature_number(T, sid, ctx))
+
 function _g_over_RT(m::NASA7, T::Num, sid, ctx)
     coeffs, _, T_ref = _nasa7_coeffs_sym(m, T, sid, ctx)
     a1 = coeffs[1]
-    # h/RT via data body; s/R via data body, fixing the log argument for the dim check:
-    #   _nasa7_s uses a1*log(T); replace with a1*log(T/T_ref) so log is dimensionless.
     return _nasa7_h(coeffs, T) - (_nasa7_s(coeffs, T) - a1*log(T) + a1*log(T / T_ref))
 end
-_g_over_RT(m::ThermoModel, T, sid, ctx) = error("_g_over_RT: thermo model $(typeof(m)) unsupported; only NASA7.")
 
 "Build NASA7's 7 unit-bearing symbolic coefficients for species `sid`, selected by
  `ifelse(T <= Tmid, lo, hi)`. a_i·T^(i-1) is dimensionless (i=1..5), a6∈K makes a6/T and a6
@@ -251,7 +236,7 @@ _sp(sid, tag, val, unit) = rate_param(Symbol("sp", sid, "_", tag), val, unit)
 
 _species_by_id(mech::Mechanism, sid::SpeciesID) = species_by_id(mech, sid)
 function _thermo_of(mech::Mechanism, sid::SpeciesID)
-    th = _species_by_id(mech, sid).thermo
-    th === nothing && error("_thermo_of: species id $sid has no thermo; ThermoReverse needs NASA7 on all species.")
-    return th
+    sp = _species_by_id(mech, sid)
+    isnothing(sp.thermo) && error("missing thermo for species $(sp.name) (id $sid)")
+    return sp.thermo
 end

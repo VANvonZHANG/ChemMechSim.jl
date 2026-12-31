@@ -1,0 +1,13 @@
+phases:
+- name: oxide
+  thermo: ideal-surface
+  adjacent-phases:
+  - air.yaml/phases: [gas]
+  elements: [O, Si, E]
+  species:
+  - ozone.yaml/oxide-species: all
+  kinetics: surface
+  reactions:
+  - ozone.yaml/oxide-reactions: all
+  site-density: 3.0e-5 mol/m^2
+  state: {T: 300 K, coverages: {V: 0.8, OX: 0.2}}

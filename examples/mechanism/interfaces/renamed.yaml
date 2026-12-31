@@ -1,0 +1,58 @@
+description: A second spelling of the ozone fixture with a new declaration order.
+units: {length: m, quantity: mol, activation-energy: J/mol}
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [O]
+  species: [diatomic, oxidant]
+  kinetics: gas
+  reactions: [decay]
+  state: {T: 300 K, P: 1 atm, X: {oxidant: 0.00001, diatomic: 0.99999}}
+- name: grain
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, C, E]
+  species: [bound, free, atom]
+  kinetics: surface
+  Motz-Wise: true
+  reactions: [turnover]
+  site-density: 2.0e-5
+  state: {T: 300 K, coverages: {free: 1}}
+species:
+- name: oxidant
+  composition: {O: 3}
+  thermo: {model: constant-cp, cp0: 40 J/mol/K, h0: 142 kJ/mol}
+- name: diatomic
+  composition: {O: 2}
+  thermo: {model: constant-cp, cp0: 29 J/mol/K}
+- name: free
+  composition: {C: 1, E: 1}
+  thermo: {model: constant-cp}
+- name: bound
+  composition: {C: 1, E: 1, O: 3}
+  thermo: {model: constant-cp, h0: 102 kJ/mol, cp0: 32 J/mol/K}
+- name: atom
+  composition: {C: 1, E: 1, O: 1}
+  thermo: {model: constant-cp, h0: 32 kJ/mol, cp0: 20 J/mol/K}
+decay:
+- equation: 2 oxidant => 3 diatomic
+  rate-constant: {A: 0.05, b: 0, Ea: 0}
+turnover:
+- equation: oxidant + free <=> bound
+  sticking-coefficient: {A: 0.005, b: 0, Ea: 0}
+  coverage-dependencies:
+    bound: {a: 0.2, m: 0, E: [-400, 50, -30, 25]}
+- equation: bound => diatomic + atom
+  rate-constant: {A: 0.32, b: 0, Ea: 100}
+  coverage-dependencies:
+    atom: [-0.2, 0, 600]
+  duplicate: true
+- equation: bound => diatomic + atom
+  rate-constant: {A: 0.12, b: 0, Ea: 300}
+  orders: {bound: 1.25}
+  duplicate: true
+- equation: oxidant + atom => 2 diatomic + free
+  sticking-coefficient: {A: 0.01, b: 0, Ea: 0}
+  Motz-Wise: false
+  coverage-dependencies:
+    atom: [0, 0.5, 0]

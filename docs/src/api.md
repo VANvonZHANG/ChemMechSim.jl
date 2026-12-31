@@ -25,6 +25,9 @@ Irreversible
 ExplicitReverse
 ThermoReverse
 Mechanism
+phases
+species
+reactions
 ```
 
 ## Thermodynamics
@@ -32,6 +35,14 @@ Mechanism
 ```@docs
 ThermoModel
 NASA7
+NASA9
+Shomate
+ConstantCp
+PiecewiseGibbs
+cp
+enthalpy
+entropy
+gibbs
 KcData
 ThermoDatabase
 cp_over_R
@@ -150,6 +161,7 @@ plain
 
 ```@docs
 load_mechanism
+gas_rates
 convert_afactor
 ea_to_J_per_mol
 ```

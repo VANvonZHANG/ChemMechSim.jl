@@ -1,0 +1,34 @@
+description: All chemical data and reactions live in the referenced file.
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [O]
+  species:
+  - ozone.yaml/species: [O3, O2]
+  kinetics: gas
+  reactions:
+  - ozone.yaml/gas-reactions: all
+  state: {T: 300 K, P: 1 atm, X: {O3: 0.00001, O2: 0.99999}}
+- name: carbon
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, C, E]
+  species:
+  - ozone.yaml/species: [V, O3X, OX]
+  kinetics: surface
+  Motz-Wise: true
+  reactions:
+  - ozone.yaml/carbon-reactions: all
+  site-density: 2.0e-5 mol/m^2
+  state: {T: 300 K, coverages: {V: 1}}
+- name: oxide
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, Si, E]
+  species:
+  - ozone.yaml/oxide-species: all
+  kinetics: surface
+  reactions:
+  - ozone.yaml/oxide-reactions: all
+  site-density: 3.0e-5 mol/m^2
+  state: {T: 300 K, coverages: {V: 0.8, OX: 0.2}}

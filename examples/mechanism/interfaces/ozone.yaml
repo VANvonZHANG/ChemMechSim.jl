@@ -1,0 +1,89 @@
+description: Synthetic ozone turnover on two independent charged site pools.
+units: {length: m, quantity: mol, activation-energy: J/mol}
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [O]
+  species: [O3, O2]
+  kinetics: gas
+  reactions: [gas-reactions]
+  state: {T: 300 K, P: 1 atm, X: {O3: 0.00001, O2: 0.99999}}
+- name: carbon
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, C, E]
+  species: [V, O3X, OX]
+  kinetics: surface
+  Motz-Wise: true
+  reactions: [carbon-reactions]
+  site-density: 2.0e-5
+  state: {T: 300 K, coverages: {V: 1}}
+- name: oxide
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, Si, E]
+  species:
+  - oxide-species: [V, O3X, OX]
+  kinetics: surface
+  reactions: [oxide-reactions]
+  site-density: 3.0e-5
+  state: {T: 300 K, coverages: {V: 0.8, OX: 0.2}}
+species:
+- name: O3
+  composition: {O: 3}
+  thermo: {model: constant-cp, cp0: 40 J/mol/K, h0: 142 kJ/mol}
+- name: O2
+  composition: {O: 2}
+  thermo: {model: constant-cp, cp0: 29 J/mol/K}
+- name: V
+  composition: {C: 1, E: 1}
+  thermo: {model: constant-cp}
+- name: O3X
+  composition: {C: 1, E: 1, O: 3}
+  thermo: {model: constant-cp, h0: 102 kJ/mol, cp0: 32 J/mol/K}
+- name: OX
+  composition: {C: 1, E: 1, O: 1}
+  thermo: {model: constant-cp, h0: 32 kJ/mol, cp0: 20 J/mol/K}
+oxide-species:
+- name: V
+  composition: {Si: 1, E: 1}
+  thermo: {model: constant-cp}
+- name: O3X
+  composition: {Si: 1, E: 1, O: 3}
+  thermo: {model: constant-cp, h0: 110 kJ/mol, cp0: 35 J/mol/K}
+- name: OX
+  composition: {Si: 1, E: 1, O: 1}
+  thermo: {model: constant-cp, h0: 30 kJ/mol, cp0: 22 J/mol/K}
+gas-reactions:
+- equation: 2 O3 => 3 O2
+  rate-constant: {A: 0.05, b: 0, Ea: 0}
+carbon-reactions:
+- equation: O3 + V <=> O3X
+  type: sticking-Arrhenius
+  sticking-coefficient: {A: 0.005, b: 0, Ea: 0}
+  sticking-species: O3
+  coverage-dependencies:
+    O3X: {a: 0.2, m: 0, E: [-400, 50, -30, 25]}
+- equation: O3X => O2 + OX
+  type: interface-Arrhenius
+  rate-constant: {A: 0.32, b: 0, Ea: 100}
+  coverage-dependencies:
+    OX: [-0.2, 0, 600]
+  duplicate: true
+- equation: O3X => O2 + OX
+  rate-constant: {A: 0.12, b: 0, Ea: 300}
+  orders: {O3X: 1.25}
+  duplicate: true
+- equation: O3 + OX => 2 O2 + V
+  sticking-coefficient: {A: 0.01, b: 0, Ea: 0}
+  Motz-Wise: false
+  coverage-dependencies:
+    OX: [0, 0.5, 0]
+oxide-reactions:
+- equation: O3 + V <=> O3X
+  rate-constant: {A: 3000, b: 0.2, Ea: 500}
+- equation: O3X => O2 + OX
+  rate-constant: {A: 0.7, b: 0, Ea: 200}
+- equation: O3 + OX => 2 O2 + V
+  sticking-coefficient: {A: 0.02, b: 0, Ea: 0}
+  Motz-Wise: true

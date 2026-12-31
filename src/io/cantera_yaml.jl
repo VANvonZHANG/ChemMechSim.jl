@@ -19,24 +19,28 @@ using ..ChemMechSim: SpeciesData, SpeciesID, ReactionData, ReactionMeta,
  Species names contain no spaces, so a space-bounded ` - ` can never occur inside a name
  like `C4H5-2` — the separator normalization below cannot split a name. Repeated terms
  accumulate with their signs."
-function _parse_terms(s::AbstractString)
+function _parse_terms(s::AbstractString, names=())
     result = Dict{String,Float64}()
     # ` - ` → ` + -`: normalize the spaced-minus separator into an explicit per-term sign,
     # so `B - 1.0 C` and `B + -1.0 C` reach the term regex in the same shape.
     s = replace(s, r"\s-\s" => " + -")
-    for term in split(s, "+")
+    for term in split(s, r"(?<=\s)\+|(?<=[^\s+])\+(?=\s*[^\s+])")
         term = strip(term)
         isempty(term) && continue
-        # optional leading sign (negative PRODUCT coefficients, ensemble-bookkeeping
-        # dialect), then optional coefficient (int/float), then species name (letter-led).
-        # Parens allowed for labelled/excited states (e.g. GRI30's CH2(S) singlet methylene).
-        # Hyphens, asterisks, #, commas allowed for Aramco/FFCM2 isomer labels
-        # (e.g. C2H4O1-2, CH*, C4H5-2, 1,3-C3H6-style — note no species name starts with a
-        # digit, and the sign group at term start cannot shadow an in-name hyphen: names
-        # never start with `-`). Underscores allowed for WRF-style names (e.g. O1D_CB4);
-        # a strict superset of the previous charset — underscore names were simply
-        # unparseable before, so no previously-parseable term changes meaning.
-        m = match(r"^(-)?\s*((?:\d+\.?\d*|\.\d+))?\s*([A-Za-z][A-Za-z0-9_()\-*,#]*)$", term)
+        if term in names
+            result[term] = get(result,term,0.) + 1
+            continue
+        end
+        fields = split(term)
+        if length(fields) == 2 && last(fields) in names
+            mag = tryparse(Float64, first(fields))
+            if !isnothing(mag)
+                name = last(fields)
+                result[name] = get(result,name,0.) + mag
+                continue
+            end
+        end
+        m = match(r"^(-)?\s*((?:\d+\.?\d*|\.\d+))?\s*([A-Za-z_*#(\[][A-Za-z0-9_()\[\]\-+*.,#:]*)$", term)
         m === nothing && error("_parse_terms: cannot parse term \"$term\"")
         mag  = isnothing(m.captures[2]) ? 1.0 : parse(Float64, m.captures[2])
         coef = isnothing(m.captures[1]) ? mag : -mag
@@ -50,7 +54,7 @@ end
  Handles: elementary `A + B <=> C`, irreversible `A => B`, three-body `A + M <=> C + M`,
  falloff `2 OH (+M) <=> H2O2 (+M)`, and negative PRODUCT coefficients
  (`A => B - 1.0 C`, the ensemble-bookkeeping dialect — see `_parse_terms`)."
-function _parse_equation(eq::AbstractString)
+function _parse_equation(eq::AbstractString, names=(); surface=false)
     s = strip(eq)
     third_body = false
     # falloff (+M) modifier — strip it, flag third_body
@@ -70,8 +74,8 @@ function _parse_equation(eq::AbstractString)
     else
         error("_parse_equation: no reaction arrow in \"$eq\"")
     end
-    reactants = _parse_terms(left)
-    products  = _parse_terms(right)
+    reactants = _parse_terms(left,names)
+    products  = _parse_terms(right,names)
     # Negative stoichiometry is a PRODUCT-side extension. Reactant coefficients must stay
     # positive: the forward rate law is mass-action over the reactants and the A-factor
     # unit conversion uses order = Σν_reactants, so a negative reactant exponent would
@@ -80,7 +84,7 @@ function _parse_equation(eq::AbstractString)
         error("_parse_equation: negative reactant coefficient in \"$eq\" " *
               "(negative stoichiometry is supported on the product side only)")
     # three-body + M — remove M from both sides, flag third_body
-    if haskey(reactants, "M")
+    if !surface && haskey(reactants, "M")
         third_body = true
         delete!(reactants, "M")
         delete!(products, "M")
@@ -170,48 +174,8 @@ function _parse_pressure(p, ::_UnitCtx)
            val                                           # Pa (or unspecified → Pa)
 end
 
-# —— Phase selection ——————————————————————————————————————————————
-
-"Select the first ideal-gas phase (or the named one). Errors on non-ideal-gas."
-function _select_phase(phases_list, phase_name::Union{Nothing,String})
-    for ph in phases_list
-        if ph["thermo"] == "ideal-gas" && (phase_name === nothing || ph["name"] == phase_name)
-            return ph
-        end
-    end
-    error("load_mechanism: no ideal-gas phase found" *
-          (phase_name === nothing ? "" : " named \"$phase_name\""))
-end
-
-# —— Species / thermo parsing ——————————————————————————————————————
-
-"Parse a Cantera thermo block (NASA7 only) into a ThermoModel.
- Handles both the canonical 2-block form (3 temperature-ranges, 2 data rows) and
- the single-block form (2 temperature-ranges, 1 data row — e.g. noble gases in
- AramcoMech3.0). For the single-block form the same coefficients are used for both
- low and high ranges (the midpoint is taken as the upper bound)."
-function _parse_thermo(thermo_dict)
-    model = thermo_dict["model"]
-    # `constant-cp` carries no polynomial. In KPP/MCM converter output its data is uniformly
-    # zero (h0=s0=cp0=0), so there is nothing to represent — return `nothing`: the species
-    # still parses and joins the mechanism, and `:kinetic` + reverse_rate=:irreversible never
-    # consults thermo. Any other unknown model stays loud.
-    model == "constant-cp" && return nothing
-    model == "NASA7" ||
-        error("_parse_thermo: unsupported thermo model \"$model\" (only NASA7 and constant-cp are supported)")
-    ranges = thermo_dict["temperature-ranges"]
-    data   = thermo_dict["data"]
-    low  = NTuple{7,Float64}(Float64(x) for x in data[1])
-    if length(data) >= 2
-        # canonical 2-block form: ranges = [Tlow, Tmid, Thigh], data = [low, high]
-        high = NTuple{7,Float64}(Float64(x) for x in data[2])
-        return NASA7(low, high, Float64(ranges[1]), Float64(ranges[2]), Float64(ranges[3]))
-    else
-        # single-block form: ranges = [Tlow, Thigh], data = [only]; same coeffs for both ranges
-        high = low
-        return NASA7(low, high, Float64(ranges[1]), Float64(ranges[2]), Float64(ranges[2]))
-    end
-end
+_parse_thermo(t) = t["model"] == "constant-cp" && all(k -> get(t,k,0)==0, ("cp0","s0","h0")) ?
+    nothing : _read_thermo(t, Dict("quantity"=>"mol"), R_GAS)
 
 "Parse the species list. Returns (Vector{SpeciesData}, ThermoDatabase).
  Only species in name_to_id (phase-declared) are kept; others skipped. A species may
@@ -407,9 +371,9 @@ end
  `parsers`. Returns `nothing` for a type with no parser — the caller counts and
  aggregates the skip into one warning."
 function _build_reaction(rxn_dict, parsers::Dict{String,Function},
-                         name_to_id::Dict{String,SpeciesID}, ctx::_UnitCtx)
+                         name_to_id::Dict{String,SpeciesID}, ctx::_UnitCtx,
+                         parsed=_parse_equation(rxn_dict["equation"],keys(name_to_id)))
     eq = String(rxn_dict["equation"])
-    parsed = _parse_equation(eq)
     reactants = _names_to_ids(parsed.reactants, name_to_id)
     products  = _names_to_ids(parsed.products,  name_to_id)
     rtype = get(rxn_dict, "type", "elementary")
@@ -443,71 +407,181 @@ function _build_reaction(rxn_dict, parsers::Dict{String,Function},
                         kinetics=kin, reverse_policy=reverse_policy, meta=meta)
 end
 
-# —— Entry point ———————————————————————————————————————————————————
+include("phase_graph.jl")
+include("interface_reactions.jl")
 
-"""Load a Cantera-YAML mechanism.
-
-Use `convention=:cantera` for the SI gas constant and the species thermodynamic
-`reference-pressure` (default 1 atm). The default `:legacy` preserves 8.314 and 1 bar.
-
-`rate_type_handlers` maps YAML reaction `type` strings to parser functions with the
-signature `(rxn_dict, reactants, name_to_id, ctx) -> AbstractKinetics`; entries here
-OVERRIDE the built-in parsers for the same type. Use `convert_afactor` / `ea_to_J_per_mol`
-on `ctx` for unit conversions. Reactions whose type has no parser are skipped, with one
-aggregated warning at the end.
-
-# Example
-mech = load_mechanism("examples/mechanism/gri30.yaml")
-mech = load_mechanism("mcm.yaml";
-                      rate_type_handlers=Dict("Arrhenius-Photo" => my_parser))
-"""
-function load_mechanism(path::AbstractString;
-                        phase::Union{Nothing,String}=nothing,
-                        convention::Symbol=:legacy,
-                        rate_type_handlers::Dict{String,Function}=Dict{String,Function}())::Mechanism
-    dict = YAML.load_file(path)
-    convention in (:legacy, :cantera) || throw(ArgumentError("choose :legacy or :cantera"))
-    gas_constant = convention === :cantera ? R_SI : R_GAS
-    ctx = _parse_units(get(dict, "units", nothing), gas_constant)
-    phase_dict = _select_phase(dict["phases"], phase)
-    # name -> SpeciesID (1-based by declaration order in the phase)
-    species_names = String.(phase_dict["species"])
-    name_to_id = Dict{String,SpeciesID}(name => SpeciesID(i) for (i, name) in enumerate(species_names))
-    # `elements` is optional in Cantera YAML — KPP/MCM converter output omits it.
-    # Nothing downstream needs it (species carry their own composition), so default empty.
-    elements = String.(get(phase_dict, "elements", String[]))
-    species, thermo_db = _parse_species(dict["species"], name_to_id)
-    reference_pressure = P_STD
-    if convention === :cantera
-        # One ideal-gas phase has one standard state. Omitted entries mean 1 atm.
-        pressures = Float64[]
-        for sp in dict["species"]
-            haskey(name_to_id, sp["name"]) && haskey(sp, "thermo") || continue
-            push!(pressures, _parse_pressure(get(sp["thermo"], "reference-pressure", ONE_ATM), ctx))
-        end
-        reference_pressure = isempty(pressures) ? ONE_ATM : first(pressures)
-        all(p -> isapprox(p, reference_pressure; rtol=1e-12), pressures) ||
-            throw(ArgumentError("inconsistent reference-pressure values in selected gas phase"))
+function _gas_row(src,row,eq,u,parsers,names)
+    kind = get(row,"type",eq.third_body ? "three-body" : "elementary")
+    row = Dict{String,Any}(row)
+    row["type"] = kind
+    builtin = haskey(DEFAULT_RATE_PARSERS,kind) && parsers[kind] === DEFAULT_RATE_PARSERS[kind]
+    if builtin && haskey(row,"orders")
+        haskey(row,"kinetic-order") && throw(ArgumentError("orders conflicts with kinetic-order"))
+        row["kinetic-order"] = row["orders"]
     end
-    # User handlers override built-ins (merge order matters).
-    parsers = merge(DEFAULT_RATE_PARSERS, rate_type_handlers)
-    reactions = ReactionData[]
-    skipped = Dict{String,Int}()
-    for rxn_dict in dict["reactions"]
-        r = _build_reaction(rxn_dict, parsers, name_to_id, ctx)
-        if r === nothing
-            rtype = get(rxn_dict, "type", "elementary")
-            skipped[rtype] = get(skipped, rtype, 0) + 1
-        else
-            push!(reactions, r)
+    ctx = _UnitCtx(_CT_LENGTH[u["length"]], _ea(1.,u,src.R), inv(_CT_AMOUNT[u["quantity"]]))
+    if builtin
+        if src.strict
+            fields = if kind == "falloff"
+                ("low-P-rate-constant","high-P-rate-constant","Troe","efficiencies","default-efficiency")
+            elseif kind == "three-body"
+                ("rate-constant","efficiencies","default-efficiency")
+            elseif kind == "pressure-dependent-Arrhenius"
+                ("rate-constants",)
+            else
+                ("rate-constant","orders","kinetic-order")
+            end
+            for key in keys(row)
+                key in fields || key in ("type","id","equation","units","duplicate","negative-A","note","description") ||
+                    throw(ArgumentError("unsupported $kind field $key"))
+            end
+            eq.third_body && !(kind in ("three-body","falloff")) &&
+                throw(ArgumentError("$kind is incompatible with third body M"))
         end
+        if src.strict || u["time"] != "s" || any(k -> haskey(row,k) && !(row[k] isa AbstractDict &&
+                !haskey(row[k],"units") && get(row[k],"A",nothing) isa Real &&
+                get(row[k],"Ea",nothing) isa Real), ("rate-constant","low-P-rate-constant","high-P-rate-constant"))
+            powers = get(row,"kinetic-order",Dict())
+            n = sum(get(powers,k,v) for (k,v) in eq.reactants; init=0.)
+            function convert_rate(rc,n)
+                A,b,Ea = _arrhenius_values(rc,u,src.R,3*(n-1),1-n)
+                src.strict && A < 0 && !get(row,"negative-A",false) &&
+                    throw(ArgumentError("negative A requires negative-A"))
+                Dict("A"=>A,"b"=>b,"Ea"=>Ea)
+            end
+            if kind == "falloff"
+                row["high-P-rate-constant"] = convert_rate(row["high-P-rate-constant"], n)
+                row["low-P-rate-constant"] = convert_rate(row["low-P-rate-constant"], n+1)
+            elseif kind == "pressure-dependent-Arrhenius"
+                row["rate-constants"] = [merge(convert_rate(rc,n),Dict("P"=>_quantity(rc["P"],u["pressure"],:pressure,src.R))) for rc in row["rate-constants"]]
+            else
+                row["rate-constant"] = convert_rate(row["rate-constant"], n+(kind=="three-body"))
+            end
+            ctx = _UnitCtx(1.,1.)
+        end
+    end
+    return _build_reaction(row,parsers,names,ctx,eq)
+end
+
+function _gas_definition(src,p,parsers)
+    data = _species_list(src,p)
+    sp = data.species
+    names = Dict(s.name=>s.id for s in sp)
+    pressure = first(data.pressures)
+    for (s,pref) in zip(sp,data.pressures)
+        isapprox(pref,pressure;rtol=1e-12) || throw(ArgumentError(
+            "inconsistent reference-pressure for $(first(sp).name) ($pressure Pa) and $(s.name) ($pref Pa)"))
+    end
+    reactions = ReactionData[]
+    sources = RowSource[]
+    skipped = Dict{String,Int}()
+    seen = Dict{Tuple,Int}()
+    excluded = _reaction_rows(src,p,keys(names)) do row,eq,u,source
+        rx = _gas_row(src,row,eq,u,parsers,names)
+        if isnothing(rx)
+            kind = row["type"]
+            src.strict && throw(ArgumentError("unsupported gas rate type $kind"))
+            skipped[kind] = get(skipped,kind,0) + 1
+            return
+        end
+        if src.strict
+            _check_balance(rx.reactants,rx.products,k->sp[k],k->0,eq.reversible)
+            signature = (rx.reactants,rx.products,get(row,"type","elementary"))
+            previous = get!(seen,signature,length(reactions)+1)
+            if previous <= length(reactions) && !(reactions[previous].meta.duplicate && rx.meta.duplicate)
+                throw(ArgumentError("unmarked duplicate of $(sources[previous].id)"))
+            end
+        end
+        push!(reactions,rx)
+        push!(sources,source)
     end
     if !isempty(skipped)
-        total = sum(values(skipped))
-        detail = join(["$(k) ×$(v)" for (k, v) in sort(collect(skipped))], ", ")
-        @warn "load_mechanism: skipped $total reactions with unsupported rate types: $detail. " *
-              "Pass rate_type_handlers=Dict(\"<type>\" => (rxn, reactants, name_to_id, ctx) -> kin) to handle them."
+        detail = join(["$k ×$v" for (k,v) in sort(collect(skipped))], ", ")
+        @warn "load_mechanism: skipped $(sum(values(skipped))) reactions with unsupported rate types $detail. Pass rate_type_handlers to handle them."
     end
-    return Mechanism(; species=species, reactions=reactions, thermo=thermo_db, elements=elements,
-                     gas_constant, reference_pressure)
+    return (; data,reactions,sources,excluded,pressure,state=_phase_state(src,p))
+end
+
+_same_definition(x,y) = typeof(x) === typeof(y) &&
+    all(f -> _same_definition(getfield(x,f),getfield(y,f)), fieldnames(typeof(x)))
+_same_definition(x::Number,y::Number) = isapprox(x,y;rtol=1e-12)
+_same_definition(x::AbstractString,y::AbstractString) = x == y
+_same_definition(x::Symbol,y::Symbol) = x === y
+_same_definition(x::AbstractArray,y::AbstractArray) =
+    size(x) == size(y) && all(_same_definition(a,b) for (a,b) in zip(x,y))
+_same_definition(x::AbstractDict,y::AbstractDict) =
+    keys(x) == keys(y) && all(_same_definition(x[k],y[k]) for k in keys(x))
+
+function _record_species!(catalog,id,data)
+    for (i,s) in enumerate(data.sources)
+        catalog.species_sources[id,i] = s
+        catalog.reference_pressures[id,i] = data.pressures[i]
+    end
+end
+
+"""
+    load_mechanism(path, paths...; phase=nothing, convention=nothing, vacancies=Dict(),
+                   data_dirs=[], rate_type_handlers=Dict())
+
+Read a Cantera mechanism. By default include the unique ideal gas and its surfaces.
+Select a gas alone or a surface with its adjacent gas by name. External references
+resolve relative to their source, then in `data_dirs` and `CANTERA_DATA`.
+Multiphase inputs use `:cantera` constants even when selecting the gas alone.
+Pure gas inputs retain the `:legacy` defaults and rate handler extension.
+"""
+function load_mechanism(path::AbstractString, paths::AbstractString...; phase=nothing,
+                        convention=nothing, vacancies=Dict(), data_dirs=String[],
+                        rate_type_handlers=Dict{String,Function}())::Mechanism
+    data_dirs isa AbstractString && (data_dirs = [data_dirs])
+    dirs = String[data_dirs...; split(get(ENV,"CANTERA_DATA",""), Sys.iswindows() ? ';' : ':';keepempty=false)...]
+    src = _Sources(dirs, Dict(), _Phase[], Dict(), R_GAS, false)
+    files = unique([_document(src,file,pwd()) for file in (path,paths...)])
+    for doc in files
+        group = _phase_entries(doc, "phases")
+        allunique(_phase_id,group) || throw(ArgumentError("$(doc.file) duplicate phase name"))
+        append!(src.roots, group)
+    end
+    multi = length(files)>1 || any(p -> _model(p) == "ideal-surface" || haskey(p.row,"adjacent-phases"),src.roots)
+    conv = something(convention, multi ? :cantera : :legacy)
+    conv in (:legacy,:cantera) || throw(ArgumentError("choose :legacy or :cantera"))
+    src.strict = multi || conv === :cantera
+    src.R = conv === :cantera ? R_SI : R_GAS
+    src.defaults = Dict("quantity"=>src.strict ? "kmol" : "mol","length"=>"m",
+                        "time"=>"s","pressure"=>"Pa","energy"=>"J")
+    gases, surfaces, links = _select_phases(src, isnothing(phase) ? nothing : String(phase))
+    primary = first(gases)
+    gid = _phase_id(primary)
+    if length(files)>1
+        roots = [p for p in src.roots if p.doc === first(files) && _model(p)=="ideal-gas"]
+        primary = _one_phase(roots,gid,first(files).file)
+        append!(gases,[p for p in src.roots if _phase_id(p)==gid && _model(p)=="ideal-gas"])
+    end
+    parsers = merge(DEFAULT_RATE_PARSERS,rate_type_handlers)
+    readgas(p) = _context(() -> _gas_definition(src,p,parsers),"$(p.doc.file)/phases/$gid")
+    gas = readgas(primary)
+    for other in unique(gases)
+        other == primary && continue
+        test = readgas(other)
+        _same_definition(gas.data.species,test.data.species) &&
+            _same_definition(gas.reactions,test.reactions) && _same_definition(gas.pressure,test.pressure) ||
+            throw(ArgumentError("conflicting gas $gid species, thermo or reactions in $(primary.doc.file) and $(other.doc.file)"))
+    end
+    models = Dict(_phase_id(p)=>_model(p) for p in [primary;surfaces])
+    catalog = PhaseCatalog(; gas_id=gid,phase_models=models,gas_state=gas.state,gas_source=primary.doc.file,
+                            gas_rows=gas.sources,connections=links)
+    _record_species!(catalog,gid,gas.data)
+    catalog.excluded[gid] = gas.excluded
+    hints = Dict(String(k)=>String(v) for (k,v) in vacancies)
+    for p in surfaces
+        id = _phase_id(p)
+        _context("$(p.doc.file)/phases/$id") do
+            data = _species_list(src,p)
+            _record_species!(catalog,id,data)
+            catalog.surfaces[id], catalog.excluded[id] =
+                _surface_definition(src,p,gas.data.species,gid,data,pop!(hints,id,nothing))
+        end
+    end
+    isempty(hints) || throw(ArgumentError("vacancies for unselected phases $(keys(hints))"))
+    thermo = ThermoDatabase(Dict(s.name=>s.thermo for s in gas.data.species if !isnothing(s.thermo)))
+    return Mechanism(gas.data.species,gas.reactions,thermo,gas.data.elements,src.R,gas.pressure,catalog)
 end

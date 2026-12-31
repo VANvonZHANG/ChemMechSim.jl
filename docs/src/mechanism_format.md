@@ -1,14 +1,22 @@
 # Mechanism format
 
-`load_mechanism(path)` reads the **Cantera-YAML** subset that ChemMechSim lowers —
-the same dialect Cantera's `ck2yaml` emits, plus the KPP/MCM converter's dialect
-extensions. Everything below is what `src/io/cantera_yaml.jl` actually parses.
+Use `load_mechanism(paths...)` for a gas alone or a shared ideal gas and its
+ideal surfaces. See [Gas, wall and aerosol chemistry](interfaces.md) for
+geometry, initial states and joint integration. Pure gas files can also use
+the KPP/MCM converter extensions below.
+
+The reader resolves local and external phase, species and reaction sections.
+It applies `all`, `none`, `declared-species`, `skip-undeclared-elements` and
+`skip-undeclared-third-bodies` to the selected phases. Local units override
+section and file units. The dimensions of a surface pre-exponential factor
+depend on gas orders in mol/m³ and surface orders in mol/m².
 
 ## Thermodynamic conventions
 
-Existing calls to `load_mechanism(path)` keep the legacy gas constant
+Existing single-file gas-only calls keep the legacy gas constant
 (`R_GAS = 8.314` J/(mol K)) and reference pressure (`P_STD = 100000` Pa).
-To reproduce Cantera gas kinetics, select the convention at import time.
+Multiphase inputs use `:cantera` by default, including when selecting only
+their gas. You can choose either convention when loading the file.
 
 ```julia
 mech = load_mechanism("examples/mechanism/gri30.yaml"; convention=:cantera)
@@ -20,8 +28,8 @@ In this mode the loader reads each selected species' `thermo.reference-pressure`
 in Pa, bar or atm, defaulting to 1 atm. All entries must represent one pressure
 for the ideal-gas phase. The reactor's initial pressure is a separate input.
 The selected gas constant also applies to activation energies given in kelvin,
-the EOS, and gas rate expressions. Surface collisions and surface Arrhenius
-laws always use `R_SI`, as in earlier releases.
+the EOS, gas kinetics and the imported surface reactions. Both constants
+come from the loader convention and the standard thermodynamic fields.
 
 For a hand-built mechanism pass `gas_constant=R_SI, reference_pressure=101325.0`
 to `Mechanism`. Numeric `KcData(rx, mech)` inherits both values. For standalone
@@ -41,7 +49,7 @@ phases:
 
 species:
 - name: CH4
-  composition: {C: 1, H: 4}   # optional — omit for abstract species (no elements)
+  composition: {C: 1, H: 4}   # omit only for abstract species in legacy gas files
   thermo: …            # NASA7 two-range polynomial
 
 reactions:
@@ -55,22 +63,35 @@ reactions:
 
 - `units` drives unit conversion of A-factors and activation energies at parse time
   (`convert_afactor`, `ea_to_J_per_mol`).
-- Species `composition` feeds `molecular_weight`; it is optional, as is `elements` in
-  the phase block. An omitted composition reads as an empty one — no elements,
+- Species `composition` determines `molecular_weight`. The legacy gas reader allows
+  omitted composition and treats it as empty, with no elements and
   molecular weight 0 — the same as the converter dialect's `composition: {}` (fine for
   concentration-based `:kinetic` runs; the EOS / mass-fraction state bases need the
   molecular weight).
-- Thermo: NASA7 two-coefficient-range polynomials. The MCM dialect's
-  `constant-cp` thermo and `activation-energy: K` / `quantity: molec` units are
-  handled.
+- Gas and surface thermodynamics support NASA7, NASA9, Shomate, constant-cp
+  and piecewise-Gibbs. Query `cp`, `enthalpy`, `entropy` and `gibbs` with
+  `(mech, species_name, T; phase=phase_name)`. Units are J/(mol K) for heat
+  capacity and entropy, J/mol for enthalpy and Gibbs energy. The legacy gas
+  reader preserves the empty constant-cp placeholder used in MCM files.
 
-## Built-in reaction types
+## Surface reactions
+
+An `ideal-surface` declares `site-density` and one adjacent ideal gas. Species
+occupy one site by default or the value of `sites`. The reader recognizes
+`interface-Arrhenius` and `sticking-Arrhenius` from the type or rate fields.
+Supported modifiers include explicit orders on irreversible rows, coverage
+dependencies (linear or up to fourth-order energy terms), `sticking-species`
+and `Motz-Wise`. A row setting overrides the phase setting. Reversible rows
+use the same corrected forward coefficient to obtain the reverse coefficient.
+Preserve `duplicate: true` on each member of a duplicate pair.
+
+## Gas reactions
 
 | YAML `type` | ChemMechSim type |
 |---|---|
 | `elementary` (default) | `ElementaryArrhenius` |
 | `three-body` | `ThirdBodyArrhenius` |
-| `falloff` (Lindemann / Troe / SRI sub-forms) | `LindemannFalloff` / `TroeFalloff` / `SRIFalloff` |
+| `falloff` (Lindemann or Troe) | `LindemannFalloff` / `TroeFalloff` |
 | `pressure-dependent-Arrhenius` | `PlogRate` |
 
 `ChebyshevRate` exists as a data-layer struct but is **not parsed** today.
@@ -79,13 +100,9 @@ reactions:
 third-body enhancement factor α); `default-efficiency` (default `1.0`) sets α for
 every species the map does not list.
 
-Species names in equations are letter-led; beyond letters and digits the name may
-contain `_`, `()`, `-`, `*`, `#`, and `,` (excited-state and isomer labels, e.g.
-GRI-30's `CH2(S)` or Aramco's `C2H4O1-2`; WRF dialects use `_`, e.g. `O1D_CB4`).
-
-Reversible arrows (`<=>`) lower via the reaction's reverse policy (thermodynamic
-`K_c` from NASA7 by default); explicit reverse rate-constants are read where
-Cantera's format carries them.
+Use the declared species names in equations. Separate terms with a spaced
+` + ` to distinguish the separator from charge suffixes. Reversible gas
+reactions use the selected thermodynamic models to compute `K_c`.
 
 ## Negative product coefficients (ensemble bookkeeping)
 
@@ -155,12 +172,11 @@ returns the per-species powers and `effective_order(rx)` their sum — the singl
 source the lowering consumes. Custom rate-law handlers receive the precomputed
 order on the parse context (`convert_afactor(A, ctx)` reads `ctx.effective_order`).
 
-## Unsupported rate types — extend, don't fork
+## Extend gas rate types
 
-Reactions whose `type` has no parser are **skipped with one aggregated warning**
-naming the counts — a mechanism with unhandled types announces itself instead of
-silently loading a chemically wrong subset. Handle them without touching the
-package: the `rate_type_handlers` keyword maps type strings to parser functions,
+Multiphase and `:cantera` imports reject unsupported kinetic fields or rate
+types in selected reactions. The legacy gas reader retains its aggregated
+warning for unhandled types. Register a parser with `rate_type_handlers`.
 
 ```julia
 mech = load_mechanism("mcm.yaml";

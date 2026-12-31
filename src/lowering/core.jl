@@ -33,6 +33,7 @@ _lowerable(c::MechanismConfig) =
  ThermoReverse. Each reaction's rate constant is a unit-bearing parameter (default = stored
  value), so MTK's dimension check fires at System construction (§5.6)."
 function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig(), checks::Bool=true)
+    _require_gas_selection(mech)
     return _lower_to_mtk(mech, config, checks, nothing)
 end
 
