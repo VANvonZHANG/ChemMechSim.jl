@@ -62,6 +62,9 @@ export NASA9, Shomate, ConstantCp, PiecewiseGibbs
 include("io/cantera_yaml.jl")
 include("api.jl")
 include("interfaces/Interfaces.jl")
+import .Interfaces: initial_state, surface_rates, surface_coverages, diagnostics
+export initial_state, surface_rates, surface_coverages, diagnostics
+include("batch_inputs.jl")
 
 export lower_to_mtk, lower_reaction, rate_param, import_from_catalyst,
        ChemPhaseSystem, BatchReactor, convenience_config,

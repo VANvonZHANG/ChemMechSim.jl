@@ -1,12 +1,102 @@
 # Gas, wall and aerosol chemistry
 
-Use `ChemMechSim.Interfaces` to add reversible adsorption or one-way capture to a gas mechanism.
+Read gas and surface reactions from Cantera YAML or use `ChemMechSim.Interfaces` to define them in Julia.
 Each wall or particle population owns its inventory. All instances share the gas and a
 single temperature. The default solve is isothermal. Choose `energy=:adiabatic` to let
 the temperature evolve in a closed, constant-volume reactor. Only gas species contribute
 to the third-body concentrations and the heat capacity.
 
-## Add a wall
+## Load a Cantera surface mechanism
+
+Run from the repository root with the original Cantera files in `examples/mechanism`.
+Julia resolves the reference to `gri30.yaml` inside `ptcombust.yaml`.
+The loader returns a `Mechanism` before you choose a geometry or a temperature.
+
+```julia
+using ChemMechSim
+
+m = load_mechanism("examples/mechanism/ptcombust.yaml")
+phases(m)                                  # ["gas", "Pt_surf"]
+length(reactions(m; phase="gas"))          # 186
+length(reactions(m; phase="Pt_surf"))      # 24
+gibbs(m, "PT(S)", 900.0; phase="Pt_surf")  # J/mol
+
+r = BatchReactor(m; surfaces=[(phase="Pt_surf", area_per_volume=100.0)],
+                 energy=:adiabatic)
+sol = simulate(r, (0.0, 1.0); temperature=900.0, pressure=101325.0)
+theta = surface_coverages(r, :Pt_surf, last(sol.u))
+rates = surface_rates(r, :Pt_surf, last(sol.u))
+```
+
+The gas declares 300 K and the surface declares 900 K. The warning reports both
+and the common temperature used for the solve. This example heats the gas above
+3000 K, outside some fitted temperature ranges. Use it for numerical comparisons.
+The default `energy=:isothermal` keeps temperature fixed. Pass that temperature
+to `surface_rates` when querying an isothermal solution.
+
+Each surface rate record identifies the original reaction and reports forward,
+reverse and net progress in mol/(m² s). Use `gas_rates(m, C, T)` with gas
+concentrations in declaration order for mol/(m³ s). Area per reference volume
+enters the gas balance once. The reactor computes reverse rates for reversible
+rows from the standard Gibbs energies of both phases.
+
+### Choose the phases and geometry
+
+`load_mechanism(path; phase="gas")` selects only the named gas.
+`phase="Pt_surf"` also loads its adjacent gas. A mechanism with several
+independent gases requires an explicit selection. Inspect `m.phase_models`,
+`m.connections`, `m.gas_state`, `m.surfaces`, `m.gas_rows` and `m.excluded`
+to trace the selection and the source rows.
+
+List the surface instances to install on the reactor. An empty list runs only
+the gas. Omitting `surfaces` for a multiphase mechanism raises an error.
+For several input files, put the gas file first. Repeated gas definitions
+must agree after unit conversion. All instances share that gas.
+
+```julia
+files = joinpath.("examples/mechanism/interfaces", ["air.yaml", "carbon.yaml", "oxide.yaml"])
+m = load_mechanism(files...)
+r = BatchReactor(m; surfaces=[
+    (id=:fine,   phase="carbon", radius=5e-8, number_density=5e13),
+    (id=:coarse, phase="carbon", radius=5e-7, number_density=5e11),
+    (id=:mineral, phase="oxide", area_per_volume=2.0)
+])
+u = initial_state(r; temperature=300.0, pressure=101325.0,
+                  X=Dict("O3"=>1e-5, "O2"=>0.99999),
+                  coverages=Dict(:fine=>Dict("V"=>0.8, "O3X"=>0.2)))
+prob = build_problem(r, u, (0.0, 10.0))
+sol = simulate(r, (0.0, 10.0); u0=u)
+```
+
+Use either area per volume (m⁻¹) or radius (m) and number density (m⁻³).
+Spheres contribute `4πr²N`. Give repeated instances distinct IDs and use
+those IDs in `coverages`. Each has its own capacity and inventory.
+
+### Initialize and diagnose
+
+- Pass the same initial inputs to `initial_state`, `build_problem` or `simulate`.
+  Explicit inputs take priority over the YAML state. Unspecified instances use
+  their own declared coverages. Missing compositions or coverages raise an
+  error when initializing the reactor.
+- Use either normalized mole amounts `X` or mass amounts `Y`. The reactor
+  normalizes them and uses the final initial temperature and pressure.
+  Alternatively supply `concentrations` for every gas species in mol/m³
+  and omit pressure and composition. The initial state dictionary holds
+  inventories per reference volume and carries its resolved temperature.
+- The default `site_balance=:explicit` retains all surface species. Supply a
+  complete coverage sum of one. Unlisted species start at zero. To identify
+  a vacancy, pass `vacancies=Dict("Pt_surf"=>"PT(S)")` to the loader. The
+  reactor can then fill the remainder or use `site_balance=:eliminate`.
+- Keep the referenced files together or pass `data_dirs` to the loader.
+  The loader checks the referring directory first, followed by `data_dirs`
+  and the directories in `CANTERA_DATA`. A failed row includes its source
+  section and index or ID. Resolve missing references and conflicting gas
+  definitions in the original files.
+
+Run `examples/interfaces/cantera_batch.jl` and
+`examples/interfaces/cantera_particles.jl` with `julia --project=.`.
+
+## Add a wall in Julia
 
 Run this example from the repository root. The gas mechanism has 29 reactions.
 The two wall coefficients illustrate the API and have no material-specific calibration.
@@ -83,7 +173,7 @@ heat of adsorption enters the equation. A pure surface rearrangement therefore
 leaves the gas temperature unchanged. Use a different energy model if catalyst
 thermal inertia, heat transfer or a separate solid temperature matters.
 
-Supply NASA7 data for every gas species. Set the gas constant and thermochemistry
+Supply thermodynamic data for every gas species. Set the gas constant and thermochemistry
 on the mechanism before coupling. The default convention and `convention=:cantera`
 both work. Initial temperature and gas heat capacity per volume must be finite
 and positive. The temperature equation checks both during integration, even if
@@ -354,7 +444,9 @@ runs on symbolic states during assembly and numerical states during diagnostics.
 
 ## Model limits
 
-- Declare surface steps in Julia. The gas YAML loader keeps its original phase selection.
+- YAML coupling supports one ideal gas with independent ideal surfaces. Bulk
+  phases, nonideal surface thermodynamics and reactions between surfaces are
+  outside this model. Use the Julia API for empirical uptake and inventories.
 - Use a common `path_id` for overlapping descriptions of the same transfer.
   A single interface rejects duplicate paths unless they form a complete product branch set.
 - A coupled solve requires `:kinetic` with the equation of state off. Use the solver's automatic
