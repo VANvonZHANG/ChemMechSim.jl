@@ -36,9 +36,11 @@ function parse_side(str, refs)
     end
     return side
 end
+const platinum_file = joinpath(@__DIR__, "..", "..", "examples", "mechanism", "ptcombust.yaml")
+
 function assemble(mech, energy_mode)
     a=100.0
-    y=YAML.load_file("ptcombust.yaml")
+    y=YAML.load_file(platinum_file)
     @assert y["units"]==Dict("length"=>"cm", "quantity"=>"mol", "activation-energy"=>"J/mol")
     Γ=y["phases"][2]["site-density"]*1e4
     phase=GasPhase(:gas, mech)

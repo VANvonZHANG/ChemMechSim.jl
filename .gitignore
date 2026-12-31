@@ -21,3 +21,8 @@ docs/superpowers/
 .claude/worktrees/
 .tgrep/
 /test/platinum/Manifest.toml
+
+# Local Cantera comparison outputs
+/build/cantera/
+/test/m7/reference/
+/test/m7/report/

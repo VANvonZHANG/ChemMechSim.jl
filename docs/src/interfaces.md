@@ -95,6 +95,7 @@ those IDs in `coverages`. Each has its own capacity and inventory.
 
 Run `examples/interfaces/cantera_batch.jl` and
 `examples/interfaces/cantera_particles.jl` with `julia --project=.`.
+See `test/m7/README.md` for the Cantera reference generator and offline comparisons.
 
 ## Add a wall in Julia
 

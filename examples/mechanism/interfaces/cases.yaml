@@ -1,0 +1,53 @@
+# Mechanism paths are relative to examples/mechanism/.
+tolerances:
+  rates_rtol: 1.0e-12
+  gas_progress_atol_mol_m3_s: 1.0e-100
+  surface_progress_atol_mol_m2_s: 1.0e-100
+  temperature_rtol: 1.0e-6
+  concentration_rtol_initial: 1.0e-6
+  zero_initial_concentration_atol_mol_m3: 1.0e-10
+  coverage_atol: 1.0e-6
+  balance_rtol: 1.0e-8
+  CT4:
+    adiabatic: {concentration_mol_m3: 2.0e-5, coverage: 2.0e-6, temperature_K: 0.01, final_K: 1.0e-5}
+    isothermal: {concentration_mol_m3: 1.0e-7, coverage: 1.0e-7, temperature_K: 1.0e-9, final_K: 1.0e-9}
+mixtures:
+  base: {CH4: 0.095, O2: 0.21, AR: 0.79}
+  dilute: {CH4: 0.095, O2: 0.21, AR: 1.5}
+  ammonia: {H2: 0.7, N2: 0.2, NH3: 0.01, AR: 0.09}
+  ozone: {O3: 0.00001, O2: 0.99999}
+  renamed: {oxidant: 0.00001, diatomic: 0.99999}
+  hydrogen: {H2: 0.4, He: 0.35, Ar: 0.15, Ne: 0.1}
+installations:
+  platinum:
+  - {id: wall, phase: Pt_surf, area_per_volume: 100.0, coverages: {PT(S): 0.5, H(S): 0.5}}
+  ruthenium:
+  - {id: wall, phase: Ru_surface, area_per_volume: 100.0, coverages: {Ru(s): 1.0}}
+  aerosol:
+  - {id: dust, phase: carbon, area_per_volume: 4.0, coverages: {V: 1.0}}
+  renamed:
+  - {id: dust, phase: grain, area_per_volume: 4.0, coverages: {free: 1.0}}
+  combined:
+  - {id: fine, phase: carbon, radius: 5.0e-8, number_density: 5.0e13, coverages: {V: 0.8, O3X: 0.2}}
+  - {id: coarse, phase: carbon, radius: 5.0e-7, number_density: 5.0e11, coverages: {V: 0.6, O3X: 0.25, OX: 0.15}}
+  - {id: mineral, phase: oxide, area_per_volume: 2.0, coverages: {V: 0.7, O3X: 0.1, OX: 0.2}}
+  film:
+  - {id: wall, phase: film, area_per_volume: 1.0e4, coverages: {U: 0.7, Z: 0.2, D: 0.1}}
+  dense:
+  - {id: wall, phase: dense, area_per_volume: 1.0e4, coverages: {U: 0.7, Z: 0.2, D: 0.1}}
+cases:
+  iso900:   {test: CT4, files: [ptcombust.yaml], install: platinum, T: 900, P: 101325, X: base}
+  iso1100:  {test: CT4, files: [ptcombust.yaml], install: platinum, T: 1100, P: 101325, X: base}
+  dil900:   {test: CT4, files: [ptcombust.yaml], install: platinum, T: 900, P: 101325, X: dilute, energy: adiabatic, center_us: 20923}
+  dil1100:  {test: CT4, files: [ptcombust.yaml], install: platinum, T: 1100, P: 101325, X: dilute, energy: adiabatic, center_us: 3416}
+  base900:  {test: CT4, files: [ptcombust.yaml], install: platinum, T: 900, P: 101325, X: base, energy: adiabatic, center_us: 20235}
+  base1100: {test: CT4, files: [ptcombust.yaml], install: platinum, T: 1100, P: 101325, X: base, energy: adiabatic, center_us: 2854}
+  ammonia: {test: CT5, files: [example_data/ammonia-Ru-Ba-YSZ-CSM-2019.yaml], phase: Ru_surface, install: ruthenium, T: 720, P: 101325, X: ammonia}
+  ozone: {test: CT6, files: [interfaces/ozone.yaml], install: aerosol, T: 300, P: 101325, X: ozone}
+  renamed: {test: CT6, files: [interfaces/renamed.yaml], install: renamed, T: 300, P: 101325, X: renamed}
+  combined: {test: CT7, files: [interfaces/ozone.yaml], install: combined, T: 320, P: 115000, X: ozone}
+  external: {test: CT7, files: [interfaces/external.yaml], install: combined, T: 320, P: 115000, X: ozone}
+  split: {test: CT7, files: [interfaces/air.yaml, interfaces/carbon.yaml, interfaces/oxide.yaml], install: combined, T: 320, P: 115000, X: ozone}
+  film: {test: CT8, files: [interfaces/thermo.yaml], phase: film, install: film, T: 700, P: 150000, X: hydrogen}
+  dense: {test: CT8, files: [interfaces/thermo.yaml], phase: dense, install: dense, T: 700, P: 150000, X: hydrogen, energy: adiabatic}
+  cgs: {test: CT9, files: [interfaces/cgs.yaml], install: aerosol, T: 300, P: 101325, X: ozone}

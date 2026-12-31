@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
+      M7_REFERENCE_DIR: ${{ github.workspace }}/build/cantera/reference
+      M7_REPORT_DIR: ${{ github.workspace }}/build/cantera/report
     steps:
       - uses: actions/checkout@v6
       - uses: julia-actions/setup-julia@v3
@@ -42,4 +44,7 @@ jobs:
           python-version: '3.11'
       - run: python3 -m pip install cantera==3.2.0
       - run: julia --project=test/platinum -e 'using Pkg; Pkg.instantiate()'
+      - name: Generate Cantera references once for CT3 through CT9
+        run: python3 test/cantera_reference.py
       - run: julia --project=test/platinum test/platinum/runtests.jl
+      - run: julia --project=test/platinum test/m7/compare.jl
