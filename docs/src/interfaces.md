@@ -320,11 +320,10 @@ Two observations help interpret the output.
   in mol/(m³ s). The equilibrium volume law has no resolved sites or area
   flux, so it reports `missing` for coverages and `gamma_net`.
 
-Run `julia --project=. test/interfaces/soot_ozone.jl` to compare with eight
-offline trajectories. The independent reference uses molecular number
-densities and reconstructs the closed gas from conserved totals. To regenerate
-the CSV with NumPy and SciPy, run `python3 examples/validation/soot_ozone_ref.py`.
-The script checks Radau against BDF before writing the file.
+Run `julia --project=. test/interfaces/soot_ozone.jl` to check eight exposures.
+The independent SciPy calculation uses molecular number densities and reconstructs
+the closed gas from conserved totals. It checks Radau against BDF before writing
+the temporary CSV. See [Validation](validation.md) for Python setup and offline replay.
 
 ## Capture a gas without tracking sites
 

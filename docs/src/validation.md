@@ -1,11 +1,9 @@
 # Validation
 
 ChemMechSim is validated against [Cantera](https://cantera.org/) on real mechanisms
-(GRI30, H2-O2, FFCM-2, Aramco 3.0). Cantera is **not** a CI dependency: the Python
-scripts in `examples/validation/` generate reference CSVs that are compared offline
-with ChemMechSim output. Both sides run at the *same* tolerances (`rtol=1e-8`,
-`atol=1e-12`) rather than Cantera's stricter defaults, so the comparison isolates the
-model/implementation, not the integrator tolerance.
+(GRI30, H2-O2, FFCM-2, Aramco 3.0). The scripts in `examples/validation/`
+generate reference CSVs for offline comparison. Both sides use the same
+tolerances (`rtol=1e-8`, `atol=1e-12`) for these gas-phase comparisons.
 
 ## Workflow A — per-mechanism ignition delay
 
@@ -66,10 +64,33 @@ run of 2026-09-17, figures re-rendered on the current tree — the only `src/`
 changes since are docstring-only plus two commits off these code paths; the GRI30
 leg is re-verified on current main: t_ign = 1.108 ms, 0.01% vs Cantera).
 
-## PLOG rates
+## PLOG and soot test references
 
-PLOG `kf` is validated in the **test suite** (`test/test_plog.jl`) against
-`test/data/plog_ref_rates.csv`, regenerable via `test/tools/plog_ref.py` with
-Cantera installed.
+The Julia test suite generates each table in a temporary directory and removes it
+after reading. The PLOG test compares 30 rates with Cantera 3.2.0 across five
+temperatures and six pressures. The [soot test](interfaces.md) compares eight
+exposures with SciPy. Neither Python package is needed to run the Julia library.
 
-Details, per-script notes and artifact inventory: `examples/validation/README.md`.
+From the repository root, use a Python 3.11 environment with both dependencies.
+
+```sh
+python3 -m venv /tmp/cms-references
+export PYTHON=/tmp/cms-references/bin/python
+"$PYTHON" -m pip install cantera==3.2.0 scipy==1.17.1
+julia --project=. -e 'using Pkg; Pkg.test()'
+```
+
+For offline tests, prepare the two tables once and copy them together. Both
+scripts accept `--output FILE` and default to the ignored directory below.
+
+```sh
+"$PYTHON" test/tools/plog_ref.py
+"$PYTHON" examples/validation/soot_ozone_ref.py
+export CHEMMECHSIM_REFERENCE_DIR="$PWD/build/test-references"
+julia --project=. -e 'using Pkg; Pkg.test()'
+```
+
+When this variable is set, the tests read `plog_ref_rates.csv` and
+`soot_ozone_ref.csv` from that directory. A missing file fails the test.
+Regenerate the tables after changing the inputs or generators. Unset
+`CHEMMECHSIM_REFERENCE_DIR` to resume per-run generation.

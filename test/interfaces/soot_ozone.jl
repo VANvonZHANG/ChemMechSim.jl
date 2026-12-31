@@ -3,6 +3,7 @@ module SootOzoneTests
 using Test
 using ChemMechSim
 using ChemMechSim.Interfaces
+include("../reference_csv.jl")
 include("../../examples/interfaces/soot_ozone.jl")
 using .SootOzone: expose, half_life, sample
 
@@ -32,8 +33,9 @@ function check_budgets(run)
 end
 
 @testset "Soot oxidation by ozone" begin
-    fixture = joinpath(@__DIR__, "../../examples/validation/soot_ozone_ref.csv")
-    cases = readlines(fixture)[2:end]
+    generator = joinpath(@__DIR__, "../../examples/validation/soot_ozone_ref.py")
+    cases = with_reference_csv(readlines, generator, "soot_ozone_ref.csv")
+    @test popfirst!(cases) == "boundary,ozone_ppb,rh,area_m_inv,half_s,theta_o3_60,theta_h2o_60,remaining_60,remaining_600"
     @test length(cases) == 8
     dry_half = Dict{Float64,Float64}()
     for row in cases

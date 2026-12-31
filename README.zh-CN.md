@@ -52,6 +52,7 @@ sol   = simulate(rx, (0.0, 5.0e-3); u0=u0, solver=FBDF())        # → ODESoluti
 
 ## 文档
 
+- [PLOG 与烟炱测试说明](docs/src/validation.md#plog-and-soot-test-references)介绍如何在测试时生成参照表，以及如何离线复用。
 - 用户文档：<https://vanvonzhang.github.io/ChemMechSim.jl>（Getting started 与完整 API reference，英文）
 - [`examples/README.md`](examples/README.md)——导览：demo 学习路径、Cantera 对照验证工作流、性能基准
 

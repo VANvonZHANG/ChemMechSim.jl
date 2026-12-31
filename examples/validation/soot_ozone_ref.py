@@ -4,6 +4,7 @@ Shiraiwa et al. (2009), §4.1 and Table 5, doi:10.5194/acp-9-9571-2009.
 We assume a saturation water vapor pressure of 3150 Pa at 298 K.
 """
 
+import argparse
 import csv
 from math import pi, sqrt
 from pathlib import Path
@@ -55,7 +56,7 @@ def reference(boundary, ozone_ppb, rh, area_m_inv, method, rtol):
     return sol.t_events[0][0], *sol.y[:, 0], sol.y[2, 1]
 
 
-if __name__ == "__main__":
+def generate(output):
     rows = []
     for case in CASES:
         values = reference(*case, "Radau", 2e-10)
@@ -63,8 +64,16 @@ if __name__ == "__main__":
         np.testing.assert_allclose(check, values, rtol=1e-7, atol=1e-13, err_msg=str(case))
         rows.append((*case, *(f"{v:.11g}" for v in values)))
 
-    with Path(__file__).with_suffix(".csv").open("w", newline="") as stream:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["boundary", "ozone_ppb", "rh", "area_m_inv", "half_s",
                          "theta_o3_60", "theta_h2o_60", "remaining_60", "remaining_600"])
         writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    default = Path(__file__).resolve().parents[2] / "build/test-references/soot_ozone_ref.csv"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=default)
+    generate(parser.parse_args().output)
