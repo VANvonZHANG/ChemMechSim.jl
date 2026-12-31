@@ -10,12 +10,15 @@ julia --project=test/platinum -e 'using Pkg; Pkg.instantiate()'
 PYTHON=/tmp/cms-cantera/bin/python julia --project=test/platinum test/platinum/runtests.jl
 ```
 
-Cantera resolves the gas subset in its bundled ptcombust.yaml. Julia loads that gas
-mechanism and translates the original surface rows, including two separate oxygen
-adsorption channels, coverage energy shifts and three reversible reactions. Gas and
-surface rate evaluation use independent implementations. Both integrations use the
-CVODE family. All temporary mechanism files and reference trajectories are removed
-after the comparison.
+Julia reads the gas phase directly from the shared [platinum mechanism](../../examples/mechanism/ptcombust.yaml).
+The CT3 adapter translates the surface rows, including two separate oxygen adsorption
+channels, coverage energy shifts and three reversible reactions. Both integrations
+use the CVODE family.
+
+By default the [Cantera generator](../cantera_reference.py) writes the six reference
+trajectories to a temporary directory for this run. Set `M7_REFERENCE_DIR` to a
+[prepared reference directory](../m7/README.md) to reuse CT4's trajectories offline.
+CI generates these files once, then runs both Julia comparisons.
 
 The test checks 32 gas concentrations, 11 coverages including the reconstructed
 vacancy, the coverage sum and temperature on a common grid over one second.

@@ -13,7 +13,7 @@ MTK-first、符号透明、反应器可组合的气相化学机理建模框架�
 
 > **状态：** 可用。机理解析（Cantera-YAML 子集）、逐反应 lowering 到带单位的 ModelingToolkit `ODESystem`、反应分片解析 Jacobian 与 SciML 求解链路已实现并经 Cantera 对照验证；详细 API 见 `examples/demos/brusselator.jl`。
 
-使用 `load_mechanism` 直接读取原始 Cantera 气相和表面 YAML，再用 `BatchReactor` 安装各个壁面或颗粒群。可运行[铂燃烧示例](examples/interfaces/cantera_batch.jl)和[多文件颗粒示例](examples/interfaces/cantera_particles.jl)。
+使用 `load_mechanism` 直接读取原始 Cantera 气相和表面 YAML，再用 `BatchReactor` 安装各个壁面或颗粒群。可运行[铂燃烧示例](examples/interfaces/cantera_batch.jl)和[多文件颗粒示例](examples/interfaces/cantera_particles.jl)，或查看[独立数值对照的复跑方法](test/m7/README.md)。
 
 ## 快速开始
 

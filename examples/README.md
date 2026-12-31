@@ -91,3 +91,6 @@ and the citations in the individual files.
 The synthetic mechanisms in [mechanism/interfaces/](mechanism/interfaces/) exercise
 surface kinetics, external references, unit conversion and thermodynamic models.
 Keep the files together so that the relative references resolve.
+The [comparison settings](mechanism/interfaces/cases.yaml) use paths relative to
+`examples/mechanism/` and define the initial conditions and tolerances for
+[the independent Cantera comparisons](../test/m7/README.md).

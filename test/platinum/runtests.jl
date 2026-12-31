@@ -15,10 +15,10 @@ function check_thermodynamics(c, states, temperature)
     return maximum(u -> abs(gas_density(u_molar, u) - U0), states) / scale
 end
 
-function compare(c, label, T0, ar)
+function compare(c, dir, label, T0, ar)
     adiabatic = !isnothing(c.iT)
-    rows = readlines("ct_$label.csv")
-    @test split(rows[1], ',')[3:end] == [c.gases; c.surface]
+    rows = readlines(joinpath(dir, "$label.csv"))
+    @test split(rows[1], ',')[3:end] == [c.gases; "wall:" .* c.surface]
     reference = [parse.(Float64, split(row, ',')) for row in rows[2:end]]
     times = first.(reference)
     x = Dict("CH4"=>0.095, "O2"=>0.21, "AR"=>ar)
@@ -65,19 +65,26 @@ function compare(c, label, T0, ar)
     end
 end
 
-mktempdir() do dir
-    cd(dir) do
-        python = get(ENV, "PYTHON", "python3")
-        run(`$python $(joinpath(@__DIR__,"reference.py"))`)
-        mech = load_mechanism("gas.yaml"; convention=:cantera)
-        @testset "Pt $energy" for (energy, mixtures) in (
-            (:isothermal, (("iso", 0.79),)),
-            (:adiabatic, (("dil", 1.5), ("base", 0.79))),
-        )
-            c = assemble(mech, energy)
-            @testset "$name$T" for (name, ar) in mixtures, T in (900, 1100)
-                compare(c, "$name$T", Float64(T), ar)
-            end
+function check_platinum(dir)
+    mech = load_mechanism(platinum_file; phase="gas", convention=:cantera)
+    @testset "Pt $energy" for (energy, mixtures) in (
+        (:isothermal, (("iso", 0.79),)),
+        (:adiabatic, (("dil", 1.5), ("base", 0.79))),
+    )
+        c = assemble(mech, energy)
+        @testset "$name$T" for (name, ar) in mixtures, T in (900, 1100)
+            compare(c, dir, "$name$T", Float64(T), ar)
         end
+    end
+end
+
+if haskey(ENV, "M7_REFERENCE_DIR")
+    check_platinum(ENV["M7_REFERENCE_DIR"])
+else
+    mktempdir() do dir
+        python = get(ENV, "PYTHON", "python3")
+        generator = joinpath(@__DIR__, "..", "cantera_reference.py")
+        run(`$python $generator --platinum-only --output $dir`)
+        check_platinum(dir)
     end
 end
