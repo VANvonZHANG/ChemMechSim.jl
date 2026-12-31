@@ -144,6 +144,8 @@ No replacement row is evaluated or counted in the base gas source.
 The default balance check requires elements, charge and site conservation.
 For a lumped mechanism without element data, pass `balance=:lumped`, a `reason`,
 and `families=Dict(:X=>Dict(A=>1, B=>1))` with explicit weights for every species.
+If no family can be verified, pass `families=Dict()` explicitly and explain why.
+An empty family table records unverified composition in the diagnostic ledger.
 Charge and sites still balance. Give signed external coefficients per event in
 `external` or leave the residual unknown. The latter yields `missing` in diagnostics.
 External exchanges have no state equation.

@@ -50,8 +50,8 @@ function _balance(id, lhs, rhs, balance, families, external, reason)
     end
     balance === :lumped && reason isa AbstractString && !isempty(strip(reason)) ||
         throw(ArgumentError("$id balance=:lumped needs a reason"))
-    families isa AbstractDict && !isempty(families) ||
-        throw(ArgumentError("$id missing conserved families"))
+    families isa AbstractDict ||
+        throw(ArgumentError("$id declare conserved families or pass Dict() for unverified composition"))
     refs = union(keys(lhs), keys(rhs))
     for (name, weights) in families
         keys(weights) == refs && any(>(0), values(weights)) &&

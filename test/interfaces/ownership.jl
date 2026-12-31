@@ -101,6 +101,20 @@ end
         balance=:lumped, families=Dict(:X=>Dict(A=>1,B=>1)))
 end
 
+@testset "An empirical step can explicitly leave composition unverified" begin
+    reason = "No element table for the aggregate product"
+    @test_throws ArgumentError InterfaceReaction(:bad, [A=>1], [B=>1], VolumeRate(1);
+        balance=:lumped, reason)
+    rx = InterfaceReaction(:unknown, [A=>1], [B=>1], VolumeRate(1);
+        balance=:lumped, families=Dict(), reason)
+    @test isempty(rx.ledger.families)
+    @test isnothing(rx.ledger.external)
+    @test rx.ledger.reason == reason
+    s = SurfacePhase(:mat; site_density=1)
+    @test_throws ArgumentError InterfaceReaction(:lost, [Vacancy(s)=>1], [B=>1], VolumeRate(1);
+        balance=:lumped, families=Dict(), reason)
+end
+
 @testset "Diagnostic inputs follow the physical bounds of the compiled system" begin
     s = SurfacePhase(:mat; site_density=1)
     v, As = Vacancy(s), Adsorbate(s, :A; composition_of=A)
