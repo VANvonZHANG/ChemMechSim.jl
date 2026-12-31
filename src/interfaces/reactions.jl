@@ -10,11 +10,12 @@ function _stoichiometry(id, side)
     return table
 end
 
-function _totals(id, side)
+function _totals(id, side, families)
     totals = Dict{Union{String,Symbol},Float64}(:charge=>0.0, :sites=>0.0)
     for (ref, ν) in side
-        atoms = _elements(ref)
-        ref isa Vacancy || !isempty(atoms) ||
+        atoms = isnothing(families) ? _elements(ref) :
+            (String(name) => weights[ref] for (name, weights) in families)
+        !isnothing(families) || ref isa Vacancy || !isempty(atoms) ||
             throw(ArgumentError("$id has no element data for $(_id(ref))"))
         for (atom, count) in atoms
             totals[atom] = get(totals, atom, 0.0) + ν * count
@@ -25,13 +26,43 @@ function _totals(id, side)
     return totals
 end
 
-function _check_balance(id, lhs, rhs)
-    inputs, outputs = _totals(id, lhs), _totals(id, rhs)
+function _check_balance(id, lhs, rhs, families)
+    inputs, outputs = _totals(id, lhs, families), _totals(id, rhs, families)
     for key in union(keys(inputs), keys(outputs))
         a, b = get(inputs, key, 0.0), get(outputs, key, 0.0)
         isfinite(a) && isapprox(a, b; rtol=1e-12) ||
             throw(ArgumentError("$id does not conserve $key (input $a, output $b)"))
     end
+end
+
+struct LumpedBalance
+    reason::String
+    families::Dict{Symbol,Dict{SpeciesRef,Float64}}
+    external::Union{Nothing,Dict{Symbol,Float64}}
+end
+
+function _balance(id, lhs, rhs, balance, families, external, reason)
+    if balance === :strict
+        isnothing(families) && isnothing(external) && isnothing(reason) ||
+            throw(ArgumentError("$id family or external accounting requires balance=:lumped"))
+        _check_balance(id, lhs, rhs, nothing)
+        return nothing
+    end
+    balance === :lumped && reason isa AbstractString && !isempty(strip(reason)) ||
+        throw(ArgumentError("$id balance=:lumped needs a reason"))
+    families isa AbstractDict && !isempty(families) ||
+        throw(ArgumentError("$id missing conserved families"))
+    refs = union(keys(lhs), keys(rhs))
+    for (name, weights) in families
+        keys(weights) == refs && any(>(0), values(weights)) &&
+            all(x -> isfinite(x) && x >= 0, values(weights)) ||
+            throw(ArgumentError("$id $name needs nonnegative weights for all species"))
+    end
+    isnothing(external) || all(isfinite, values(external)) ||
+        throw(ArgumentError("$id nonfinite external stoichiometry"))
+    ledger = LumpedBalance(reason, families, external)
+    _check_balance(id, lhs, rhs, ledger.families)
+    return ledger
 end
 
 function _check_law(id, law::Uptake, reactants)
@@ -43,6 +74,34 @@ function _check_law(id, law::Sticking, reactants)
     length(reactants) == 2 && get(reactants, law.gas, 0.0) == 1 &&
         any(ref -> ref isa Vacancy, keys(reactants)) ||
         throw(ArgumentError("$id Sticking requires one incident gas and vacant sites"))
+end
+
+function _check_law(id, law::DirectHit, reactants)
+    length(reactants) == 2 && get(reactants, law.gas, 0.0) == 1 &&
+        get(reactants, law.target, 0.0) == 1 ||
+        throw(ArgumentError("$id DirectHit requires one incident gas and one target"))
+end
+
+function _reaction_orders(id, law, lhs, orders)
+    if !(law isa Union{SurfaceMassAction,Sticking,DirectHit})
+        isnothing(orders) || throw(ArgumentError("$id $(nameof(typeof(law))) cannot take extra orders"))
+        return law isa Coefficient ? law.orders : Dict{SpeciesRef,Float64}()
+    end
+    powers = copy(lhs)
+    if !isnothing(orders)
+        overrides = _orders(id, orders)
+        issubset(keys(overrides), keys(lhs)) || throw(ArgumentError("$id orders require reactants"))
+        merge!(powers, overrides)
+    end
+    if law isa SurfaceMassAction
+        any(r -> r isa Inventory, keys(powers)) &&
+            throw(ArgumentError("$id SurfaceMassAction expects gas or site reactants"))
+        _prefactor(law, powers, id)
+    else
+        powers[law.gas] == 1 && powers[_target(law, lhs)] > 0 ||
+            throw(ArgumentError("$id collision orders require first-order gas and positive site order"))
+    end
+    return powers
 end
 
 function _check_law(id, ::Desorption, reactants)
@@ -60,13 +119,22 @@ struct InterfaceReaction
     reactants::Dict{SpeciesRef,Float64}
     net::Dict{SpeciesRef,Float64}
     law::InterfaceRate
+    orders::Dict{SpeciesRef,Float64}
+    branch_weight::Union{Nothing,Float64}
+    ledger::Union{Nothing,LumpedBalance}
 
     function InterfaceReaction(id::Symbol, reactants, products, law::InterfaceRate;
-                               source_id=id, path_id=id)
+                               source_id=id, path_id=id, orders=nothing, branch_weight=nothing,
+                               balance=:strict, families=nothing, external=nothing, reason=nothing)
         lhs = _stoichiometry(id, reactants)
         net = _stoichiometry(id, products)
-        _check_balance(id, lhs, net)
+        ledger = _balance(id, lhs, net, balance, families, external, reason)
         _check_law(id, law, lhs)
+        powers = _reaction_orders(id, law, lhs, orders)
+        if !isnothing(branch_weight)
+            law isa Uptake || throw(ArgumentError("$id branch_weight requires Uptake"))
+            branch_weight = _probability(branch_weight, "$id branch_weight")
+        end
         if law isa Uptake && haskey(net, law.gas)
             throw(ArgumentError("$id Uptake cannot return the captured gas as a product"))
         end
@@ -74,7 +142,44 @@ struct InterfaceReaction
             net[ref] = get(net, ref, 0.0) - ν
         end
         rate_basis(law) in (:area, :volume) || throw(ArgumentError("$id unknown rate basis"))
-        new(id, source_id, path_id, lhs, net, law)
+        new(id, source_id, path_id, lhs, net, law, powers, branch_weight, ledger)
+    end
+end
+
+_weight(rx) = something(rx.branch_weight, 1.0)
+
+function _check_paths(id, reactions)
+    paths = Dict{Symbol,InterfaceReaction}()
+    weights = Dict{Symbol,Float64}()
+    unconditional = Dict{GasRef,Float64}()
+    conditional = Dict{GasRef,Dict{SurfaceRef,Float64}}()
+    for rx in reactions
+        path, law = rx.path_id, rx.law
+        first_rx = get!(paths, path, rx)
+        if first_rx !== rx && (isnothing(first_rx.branch_weight) ||
+                               isnothing(rx.branch_weight) || first_rx.law != law)
+            throw(ArgumentError("$id path $path claimed by $(first_rx.source_id) and $(rx.source_id)"))
+        end
+        weights[path] = get(weights, path, 0.0) + _weight(rx)
+        law isa Union{Uptake,Sticking,DirectHit} || continue
+        law isa Uptake && law.capture isa Velocity && continue
+        gas = law.gas
+        _mass(gas)
+        p = law isa Uptake ? law.capture.value * _weight(rx) : law.probability
+        bounds = get!(conditional, gas, Dict{SurfaceRef,Float64}())
+        if law isa Uptake || rx.orders[_target(law, rx.reactants)] < 1
+            unconditional[gas] = get(unconditional, gas, 0.0) + p
+        else
+            site = _target(law, rx.reactants)
+            bounds[site] = get(bounds, site, 0.0) + p
+        end
+        # The fractions of distinct site species sum to one.
+        get(unconditional, gas, 0.0) + maximum(values(bounds); init=0.0) <= 1 + 8eps() ||
+            throw(ArgumentError("$(rx.id) exceeds collision probability 1"))
+    end
+    for (path, total) in weights
+        isapprox(total, 1.0; rtol=1e-12) ||
+            throw(ArgumentError("$id path $path branch weights must sum to one"))
     end
 end
 
@@ -98,7 +203,7 @@ struct Interface
     reactions::Vector{InterfaceReaction}
     refs::Vector{SpeciesRef}
 
-    function Interface(id::Symbol; adjacent, surface=nothing, reactions)
+    function Interface(id::Symbol; adjacent, surface=nothing, reactions, species=())
         gases = filter(x -> x isa GasPhase, adjacent)
         baths = Bath[x for x in adjacent if x isa Bath]
         length(gases) == 1 && length(baths) + 1 == length(adjacent) ||
@@ -108,28 +213,19 @@ struct Interface
             throw(ArgumentError("$id invalid or duplicate bath"))
         isempty(reactions) && throw(ArgumentError("$id has no reactions"))
         allunique(rx.id for rx in reactions) || throw(ArgumentError("$id duplicate step id"))
-        paths = Dict{Symbol,Symbol}()
-        budget = Dict{GasRef,Float64}()
+        _check_paths(id, reactions)
         refs = SpeciesRef[]
         surface === nothing || push!(refs, Vacancy(surface))
+        for ref in species
+            ref isa LocalRef || throw(ArgumentError("$id species must be local"))
+            _check_ref(ref, air, baths, surface, id)
+            push!(refs, ref)
+        end
         for rx in reactions
-            if haskey(paths, rx.path_id)
-                throw(ArgumentError("$id path $(rx.path_id) claimed by $(paths[rx.path_id]) and $(rx.source_id)"))
-            end
-            paths[rx.path_id] = rx.source_id
             law = rx.law
             for ref in Iterators.flatten((keys(rx.net), dependencies(law)))
                 _check_ref(ref, air, baths, surface, rx.id)
                 ref in refs || push!(refs, ref)
-            end
-            if law isa Uptake || law isa Sticking
-                if law isa Uptake && law.capture isa Velocity
-                    continue
-                end
-                _mass(law.gas)
-                p = law isa Sticking ? law.probability : law.capture.value
-                budget[law.gas] = get(budget, law.gas, 0.0) + p
-                budget[law.gas] <= 1 || throw(ArgumentError("$(rx.id) exceeds collision probability 1"))
             end
         end
         allunique((ref isa SurfaceRef ? :surface : typeof(ref), _id(ref)) for ref in refs) ||
@@ -144,7 +240,19 @@ struct InterfaceInstance
     area_per_volume::Float64
     film::Union{Nothing,GasFilm}
 
-    function InterfaceInstance(id::Symbol, interface::Interface; area_per_volume, film=nothing)
+    function InterfaceInstance(id::Symbol, interface::Interface; area_per_volume=nothing,
+                               radius=nothing, number_density=nothing, film=nothing)
+        if !isnothing(number_density)
+            isnothing(area_per_volume) || throw(ArgumentError("$id duplicate area definition"))
+            r = _positive(radius, u"m", "$id radius")
+            area_per_volume = 4π * r^2 * _nonnegative(number_density, u"m^-3", "$id number_density")
+        elseif !isnothing(radius)
+            throw(ArgumentError("$id radius requires number_density"))
+        elseif isnothing(area_per_volume)
+            all(rx -> rate_basis(rx.law) === :volume, interface.reactions) ||
+                throw(ArgumentError("$id missing area_per_volume"))
+            area_per_volume = 0.0
+        end
         area = _nonnegative(area_per_volume, u"m^-1", "$id area_per_volume")
         if interface.surface !== nothing
             capacity = area * interface.surface.site_density

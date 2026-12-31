@@ -44,21 +44,42 @@ struct Desorption <: InterfaceRate
     Desorption(k) = new(_nonnegative(k, u"s^-1", "Desorption k"))
 end
 
+"An incident gas colliding with an occupied site."
+struct DirectHit <: InterfaceRate
+    gas::GasRef
+    target::Adsorbate
+    probability::Float64
+    DirectHit(gas::GasRef, target::Adsorbate, q) = new(gas, target, _probability(q, "DirectHit"))
+end
+
+struct AreaFlux <: InterfaceRate
+    j::Float64
+    AreaFlux(j) = new(_nonnegative(j, u"mol/m^2/s", "AreaFlux j"))
+end
+
+struct VolumeRate <: InterfaceRate
+    R::Float64
+    VolumeRate(R) = new(_nonnegative(R, u"mol/m^3/s", "VolumeRate R"))
+end
+
 dependencies(law::Union{Sticking,Uptake}) = (law.gas,)
-dependencies(::Desorption) = ()
-rate_basis(::Union{Sticking,Uptake,Desorption}) = :area
+dependencies(law::DirectHit) = (law.gas, law.target)
+dependencies(::Union{AreaFlux,VolumeRate,Desorption}) = ()
+rate_basis(::Union{Sticking,Uptake,Desorption,DirectHit,AreaFlux}) = :area
+rate_basis(::VolumeRate) = :volume
 needs_T(::InterfaceRate) = true
 needs_T(law::Uptake) = !(law.capture isa Velocity)
-needs_T(::Desorption) = false
+needs_T(::Union{Desorption,AreaFlux,VolumeRate}) = false
 
-struct RateView{C,T,A,S,F}
+struct RateView{C,T,A,S,F,P}
     concentrations::C
     temperature::T
     area::A
     site_density::S
     film_factor::F
     reactants::Dict{SpeciesRef,Float64}
-    prefix::Union{Nothing,Symbol}
+    orders::Dict{SpeciesRef,Float64}
+    prefix::P
 end
 
 Base.getindex(view::RateView, ref::SpeciesRef) = view.concentrations[ref]
@@ -67,6 +88,8 @@ coverage(view::RateView, ref::SurfaceRef) = _sites(ref) * surface_density(view, 
 
 _parameter(::Nothing, field, value, unit) = value
 _parameter(prefix::Symbol, field, value, unit) = rate_param(Symbol(prefix, "_", field), value, unit)
+_parameter(binding::Pair, field, value, unit) =
+    get(last(binding), Symbol(first(binding), "_", field), value)
 rate_parameter(view::RateView, field::Symbol, value, unit) =
     _parameter(view.prefix, field, canonical(value, unit), unit)
 
@@ -86,13 +109,18 @@ function evaluate(law::Uptake, view)
     return v * view[law.gas] / view.reactants[law.gas]
 end
 
-function evaluate(law::Sticking, view)
+function evaluate(law::Union{Sticking,DirectHit}, view)
     v = law.probability * _collision_speed(law.gas, view.temperature, view.prefix)
-    vacancy = only(ref for ref in keys(view.reactants) if ref isa Vacancy)
-    return v * view[law.gas] * coverage(view, vacancy)^view.reactants[vacancy]
+    target = _target(law, view.reactants)
+    return v * view[law.gas] * coverage(view, target)^view.orders[target]
 end
 
-function evaluate(law::Desorption, view)
-    k = rate_parameter(view, :desorption, law.k, u"s^-1")
-    return k * surface_density(view, only(keys(view.reactants)))
-end
+_target(::Sticking, reactants) = only(ref for ref in keys(reactants) if ref isa Vacancy)
+_target(law::DirectHit, _) = law.target
+
+evaluate(law::AreaFlux, view) = rate_parameter(view, :flux, law.j, u"mol/m^2/s")
+evaluate(law::VolumeRate, view) = rate_parameter(view, :rate, law.R, u"mol/m^3/s")
+
+_coefficient(law::Desorption, view) = rate_parameter(view, :desorption, law.k, u"s^-1")
+evaluate(law::Desorption, view) =
+    _coefficient(law, view) * surface_density(view, only(keys(view.reactants)))

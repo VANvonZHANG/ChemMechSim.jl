@@ -9,12 +9,14 @@ using OrdinaryDiffEq: ODEProblem, solve, Tsit5
 
 export GasPhase, Gas, SurfacePhase, Vacancy, Adsorbate, Inventory, Bath,
        InterfaceReaction, Interface, InterfaceInstance, GasFilm,
-       Uptake, LocalGamma, EffectiveGamma, Velocity, Sticking, Desorption,
+       Uptake, LocalGamma, EffectiveGamma, Velocity, Sticking, Desorption, DirectHit,
+       AreaFlux, VolumeRate, Coefficient, SurfaceMassAction, interface_parameter,
        InterfaceRate, dependencies, rate_basis, evaluate, rate_parameter, surface_density, coverage,
        InterfaceSystem, couple, initial_state, diagnostics
 
 include("phases.jl")
 include("rates.jl")
+include("mass_action.jl")
 include("reactions.jl")
 include("assembly.jl")
 include("problem.jl")

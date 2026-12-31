@@ -1,4 +1,4 @@
-# Gas and wall chemistry
+# Gas, wall and aerosol chemistry
 
 Use `ChemMechSim.Interfaces` to add reversible adsorption or one-way capture to a gas mechanism.
 Each wall or particle population owns its inventory. All instances exchange material with the same gas
@@ -78,6 +78,85 @@ on one instance share one film per gas. Use `EffectiveGamma` for a far-field pro
 or `Velocity` for a capture speed in m/s. Both exclude an extra film. The collision speed
 uses the molar mass in kg/mol and the Cantera gas constant 8.31446261815324 J/(mol K).
 
+For mutually exclusive products of one capture event, give each step the same
+`path_id` and `Uptake` law. Set `branch_weight` on every step. The weights must sum
+to one. Each branch receives its share of the captured molecules before division
+by the number of molecules consumed per reaction. Parallel capture events use
+distinct paths and share the film on their instance.
+
+## Share one material across particle sizes
+
+Run `julia --project=. examples/interfaces/aerosol.jl` for a closed gas with two
+sizes of spherical particles. To inspect the individual steps, run the following
+from the repository root.
+
+```julia
+include("examples/interfaces/aerosol.jl")
+(; model, sol, A, temperature) = aerosol()
+fine = diagnostics(model, sol.u[end], sol.t[end]; instance_id=:fine, gas=A, temperature)
+hits = diagnostics(model, sol.u[end], sol.t[end]; source_id=:er, gas=A, temperature)
+[(s.instance_id, s.j, s.R) for s in hits.steps]
+```
+
+Each size uses `radius` in m and `number_density` in particles/m³. The area density
+is `4π * radius^2 * number_density`. You can also supply `area_per_volume` directly.
+Both sizes share the gas and the reaction declarations. Each has its own vacancy,
+adsorbates and finite inventories. Use `species=[...]` on an interface to include
+an inert adsorbate that occupies sites.
+
+The Langmuir–Hinshelwood step uses `SurfaceMassAction(1e5)`. Its coefficient in
+m²/mol/s multiplies the two adsorbate densities in mol/m². The Eley–Rideal step
+uses `DirectHit(A, Bs, 0.04)`. Its probability multiplies the collision flux of
+gas A and the fraction of sites occupied by B. Both steps can run on a full surface.
+
+### Orders and activation energies
+
+Use `orders=Dict(v=>1.0)` on an `InterfaceReaction` to override just the vacancy
+power. A reaction consuming two vacancies can still be first order in vacancy.
+The other reactants retain their stoichiometric powers. Use `coverage_energy` to
+change the barrier independently of those powers.
+
+```julia
+(; As) = aerosol_chemistry()
+law = SurfaceMassAction(3.7e21; Ea=67400.0, coverage_energy=Dict(As=>-6000.0),
+                        length_unit=:cm, quantity_unit=:mol)
+```
+
+Here the activation energy is `67400 - 6000 * θ_A` in J/mol. The prefactor multiplies
+`T^b` with temperature in K. Length may be `:m` or `:cm`. Amount may be `:mol`,
+`:kmol`, `:molec` or `:molecule`. A unit-bearing prefactor already supplies its units.
+For a numeric prefactor the conversion to SI is `L^(3ng + 2ns - 2) * Q^(ng + ns - 1)`,
+where L is metres per input length, Q is input amount units per mol, and ng and ns
+are the gas and surface orders. Sticking and direct hits use dimensionless probabilities.
+
+## Couple an existing source
+
+Use `AreaFlux(j)` for a complete mol/m²/s flux, `VolumeRate(R)` for a complete
+mol/m³/s rate, or `Coefficient(k, Dict(H=>1))` for a first-order volume loss.
+Only area rates are multiplied by the area density. An interface with only volume
+rates and no sites can omit geometry.
+
+For example, `couple(air, instances; replaces=Dict(12=>:capture))` delegates gas
+row 12 to steps declaring `source_id=:capture`. Verify the original row identity
+before coupling. The other gas rows keep their numbers and parameter names.
+No replacement row is evaluated or counted in the base gas source.
+
+The default balance check requires elements, charge and site conservation.
+For a lumped mechanism without element data, pass `balance=:lumped`, a `reason`,
+and `families=Dict(:X=>Dict(A=>1, B=>1))` with explicit weights for every species.
+Charge and sites still balance. Give signed external coefficients per event in
+`external` or leave the residual unknown. The latter yields `missing` in diagnostics.
+External exchanges have no state equation.
+
+Select an instance for its coverages, site residual and net uptake probability.
+Select a source for a list of steps across instances and their combined `νR`.
+Local species in the combined table use `(instance_id, ref)` keys.
+Hosts can resolve a coefficient name with
+`interface_parameter(inst, :coefficient; step_id=:loss)`. For diagnostics after a
+refresh, pass the same SI values keyed by these names in `inputs`. Fixed site
+geometry cannot change. A source may mix area and volume rates, so `gamma_net`
+is defined only for an individual surface with a known, nonzero collision flux.
+
 ## Define a rate law
 
 For a custom subtype of `InterfaceRate`, implement these methods in
@@ -98,8 +177,8 @@ runs on symbolic states during assembly and numerical states during diagnostics.
 ## Model limits
 
 - Declare surface steps in Julia. The gas YAML loader keeps its original phase selection.
-- Each step must conserve elements, charge, and sites. Use a common `path_id` for mutually
-  exclusive descriptions of the same transfer. A single interface rejects duplicate paths.
+- Use a common `path_id` for overlapping descriptions of the same transfer.
+  A single interface rejects duplicate paths unless they form a complete product branch set.
 - A coupled solve requires `:kinetic` with the equation of state off. Use the solver's automatic
   differentiation. Requests for an analytic Jacobian or parameter VJP raise an error.
 - `simulate` rejects steps below the negative of `abstol`. Use a vector in compiled state order
@@ -113,4 +192,9 @@ ChemMechSim.Interfaces.GasPhase
 ChemMechSim.Interfaces.SurfacePhase
 ChemMechSim.Interfaces.Bath
 ChemMechSim.Interfaces.Inventory
+ChemMechSim.Interfaces.DirectHit
+ChemMechSim.Interfaces.SurfaceMassAction
+ChemMechSim.Interfaces.Coefficient
+ChemMechSim.Interfaces.diagnostics
+ChemMechSim.Interfaces.interface_parameter
 ```

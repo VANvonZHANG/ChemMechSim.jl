@@ -7,9 +7,10 @@
 # assembly core listed above.
 
 "net rate of change Σⱼ netstoichⱼᵢ·rateⱼ for the species with id `sid`."
-function _species_rhs(sid::SpeciesID, mech::Mechanism, rates)
+function _species_rhs(sid::SpeciesID, mech::Mechanism, rates, interfaces=nothing)
     rhs = 0.0
     for (j, rx) in enumerate(mech.reactions)
+        interfaces !== nothing && haskey(interfaces.replaced, j) && continue
         net = get(rx.products, sid, 0.0) - get(rx.reactants, sid, 0.0)
         iszero(net) || (rhs += net * rates[j])
     end
@@ -52,8 +53,8 @@ function _lower_to_mtk(mech, config, checks, interfaces)
     is_adiabatic = config.energy === :adiabatic
     # T exists iff any reaction is T-dependent, EOS needs it, OR the energy layer makes it a state.
     # Under :adiabatic T is a STATE (@variables); otherwise a unit-bearing parameter.
-    create_T = _needs_T(mech) || config.eos === :ideal_gas || is_adiabatic ||
-               (interfaces !== nothing && Interfaces._needs_temperature(mech, interfaces))
+    create_T = config.eos === :ideal_gas || is_adiabatic ||
+               (interfaces === nothing ? _needs_T(mech) : Interfaces._needs_temperature(mech, interfaces))
     Tparam = if !create_T
         nothing
     elseif is_adiabatic
@@ -66,7 +67,7 @@ function _lower_to_mtk(mech, config, checks, interfaces)
     # Created here (not inside _lower_with_eos) so P-needing rate laws (PLOG) can reach it via ctx.
     Pvar = config.eos === :ideal_gas ? _attach_unit(only(@variables P(t)), ChemUnits.press) : nothing
     # Early validation: pressure-dependent reactions require an EOS-provided P.
-    _needs_P(mech) && Pvar === nothing &&
+    interfaces === nothing && _needs_P(mech) && Pvar === nothing &&
         error("lower_to_mtk: mechanism has pressure-dependent (e.g. PLOG) reactions but the config " *
               "provides no pressure. Use a config with eos=:ideal_gas: convenience_config(:fixedT), " *
               ":adiabatic_constV, or :adiabatic_constP. Got eos=$(config.eos).")
@@ -74,15 +75,16 @@ function _lower_to_mtk(mech, config, checks, interfaces)
     # Shared across EVERY reaction of this lowering so reactions with identical efficiencies
     # reuse one M_eff variable and emit its equation once (see _meff).
     meff_cache = Dict{Vector{Float64},Any}()
-    rates = [lower_reaction(rx, mech, cvar, Tparam, config, j,
+    rates = [interfaces !== nothing && haskey(interfaces.replaced, j) ? nothing :
+             lower_reaction(rx, mech, cvar, Tparam, config, j,
                 RateCtx(mech, cvar, Tparam, j,
                         effective_order(rx), tcx.R, tcx.P_std, tcx.coeff_cache, Pvar,
                         meff_eqs, meff_cache))
              for (j, rx) in enumerate(mech.reactions)]
-    eqs = [D(cvars[i]) ~ _species_rhs(mech.species[i].id, mech, rates)
+    eqs = [D(cvars[i]) ~ _species_rhs(mech.species[i].id, mech, rates, interfaces)
            for i in eachindex(mech.species)]
     if interfaces !== nothing
-        Interfaces._add_sources!(eqs, interfaces, mech, cvar, Tparam)
+        Interfaces._add_sources!(eqs, interfaces.instances, mech, cvar, Tparam)
     end
     # Constraint-layer assembly (energy layer adds the const-V dT/dt under :adiabatic).
     eqs = append_constraint_layers!(eqs, mech, config, cvar, Tparam, rates; tcx=tcx)
