@@ -52,6 +52,7 @@ include("reactor.jl")
 include("validation.jl")
 include("io/cantera_yaml.jl")
 include("api.jl")
+include("interfaces/Interfaces.jl")
 
 export lower_to_mtk, lower_reaction, rate_param, import_from_catalyst,
        ChemPhaseSystem, BatchReactor, convenience_config,

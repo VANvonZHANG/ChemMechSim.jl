@@ -1,0 +1,96 @@
+_capacity(inst) = inst.area_per_volume * inst.interface.surface.site_density
+
+function initial_state(model::InterfaceSystem, gas_u0; coverages=Dict(), inventories=Dict())
+    u0 = Dict(String(k) => _nonnegative(v, ChemUnits.conc, k) for (k, v) in gas_u0)
+    length(u0) == length(gas_u0) &&
+        Set(keys(u0)) == Set(sp.name for sp in model.air.mech.species) ||
+        throw(ArgumentError("gas_u0 must give one concentration per gas species"))
+    for id in Iterators.flatten((keys(coverages), keys(inventories)))
+        any(inst -> inst.id === id, model.instances) ||
+            throw(ArgumentError("unknown interface instance $id"))
+    end
+    for inst in model.instances
+        θ = get(coverages, inst.id, Dict())
+        inventory = get(inventories, inst.id, Dict())
+        refs = inst.interface.refs
+        for ref in keys(θ)
+            ref isa Adsorbate && ref in refs ||
+                throw(ArgumentError("$(inst.id) coverages must refer to its adsorbates"))
+        end
+        for ref in keys(inventory)
+            ref isa Inventory && ref in refs ||
+                throw(ArgumentError("$(inst.id) invalid inventory"))
+        end
+        occupied = sum(x -> _probability(x, "$(inst.id) coverage"), values(θ); init=0.0)
+        occupied <= 1 || throw(ArgumentError("$(inst.id) coverage exceeds one"))
+        for ref in refs
+            ref isa LocalRef || continue
+            name = String(_state_name(inst, ref))
+            u0[name] = if ref isa Inventory
+                _nonnegative(get(inventory, ref, 0.0), ChemUnits.conc, name)
+            elseif ref isa Vacancy
+                _capacity(inst) * (1 - occupied)
+            else
+                _capacity(inst) * get(θ, ref, 0.0) / ref.sites
+            end
+        end
+    end
+    return u0
+end
+
+function _check_initial(model, u0)
+    length(u0) == length(unknowns(model.sys)) &&
+        all(s -> haskey(u0, String(getname(s))), unknowns(model.sys)) ||
+        throw(ArgumentError("use initial_state to initialize all gas and interface states"))
+    for (key, value) in u0
+        isfinite(value) && value >= 0 || throw(ArgumentError("$key requires a finite nonnegative initial value"))
+    end
+    for inst in model.instances
+        inst.interface.surface === nothing && continue
+        total = sum(_sites(r) * u0[String(_state_name(inst, r))]
+                    for r in inst.interface.refs if r isa SurfaceRef)
+        isapprox(total, _capacity(inst); rtol=1e-12) ||
+            throw(ArgumentError("$(inst.id) initial site inventory does not equal capacity"))
+    end
+end
+
+function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
+                       temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
+                       jac_strategy=:none, param_vjp=false, negative_tolerance=1e-18)
+    !jac && !jac_chunked && jac_strategy === :none && !param_vjp ||
+        throw(ArgumentError("interfaces support only jac_strategy=:none without param_vjp"))
+    _check_initial(model, u0)
+    sys = model.sys
+    ps = Dict(getname(p) => p for p in parameters(sys))
+    inputs = Pair[ChemMechSim._u0_pairs(model, u0)...]
+    for (p, value) in params
+        name = p isa Symbol ? p : getname(p)
+        haskey(ps, name) && !startswith(String(name), "ifc_") ||
+            throw(ArgumentError("expected a gas parameter, got $name"))
+        if name === :T
+            temperature === nothing || throw(ArgumentError("duplicate temperature"))
+            temperature = value
+        else
+            push!(inputs, ps[name] => value)
+        end
+    end
+    if temperature !== nothing
+        T = _positive(temperature, u"K", "temperature")
+        haskey(ps, :T) && push!(inputs, ps[:T] => T)
+    elseif haskey(ps, :T)
+        throw(ArgumentError("supply temperature in K for this coupled system"))
+    end
+    tol = negative_tolerance isa Real ? fill(negative_tolerance, length(u0)) : negative_tolerance
+    tol isa AbstractVector && length(tol) == length(u0) && all(x -> isfinite(x) && x >= 0, tol) ||
+        throw(ArgumentError("negative_tolerance must be nonnegative, scalar or in solver state order"))
+    invalid(u, p, t) = any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u))
+    return ODEProblem(sys, inputs, tspan; isoutofdomain=invalid)
+end
+
+function simulate(model::InterfaceSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
+                  temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
+                  jac_strategy=:none, param_vjp=false, abstol=1e-18, kwargs...)
+    prob = build_problem(model, u0, tspan; temperature, params, jac, jac_chunked,
+                         jac_strategy, param_vjp, negative_tolerance=abstol)
+    return solve(prob, solver; abstol, kwargs...)
+end

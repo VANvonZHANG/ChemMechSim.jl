@@ -32,6 +32,10 @@ _lowerable(c::MechanismConfig) =
  ThermoReverse. Each reaction's rate constant is a unit-bearing parameter (default = stored
  value), so MTK's dimension check fires at System construction (§5.6)."
 function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig(), checks::Bool=true)
+    return _lower_to_mtk(mech, config, checks, nothing)
+end
+
+function _lower_to_mtk(mech, config, checks, interfaces)
     _lowerable(config) ||
         error("lower_to_mtk: config not supported. Supported: state_basis=:concentration, " *
               "energy∈{:isothermal,:adiabatic}, eos∈{:off,:ideal_gas}; :constant_pressure " *
@@ -48,7 +52,8 @@ function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig()
     is_adiabatic = config.energy === :adiabatic
     # T exists iff any reaction is T-dependent, EOS needs it, OR the energy layer makes it a state.
     # Under :adiabatic T is a STATE (@variables); otherwise a unit-bearing parameter.
-    create_T = _needs_T(mech) || config.eos === :ideal_gas || is_adiabatic
+    create_T = _needs_T(mech) || config.eos === :ideal_gas || is_adiabatic ||
+               (interfaces !== nothing && Interfaces._needs_temperature(mech, interfaces))
     Tparam = if !create_T
         nothing
     elseif is_adiabatic
@@ -76,6 +81,9 @@ function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig()
              for (j, rx) in enumerate(mech.reactions)]
     eqs = [D(cvars[i]) ~ _species_rhs(mech.species[i].id, mech, rates)
            for i in eachindex(mech.species)]
+    if interfaces !== nothing
+        Interfaces._add_sources!(eqs, interfaces, mech, cvar, Tparam)
+    end
     # Constraint-layer assembly (energy layer adds the const-V dT/dt under :adiabatic).
     eqs = append_constraint_layers!(eqs, mech, config, cvar, Tparam, rates; tcx=tcx)
     # P differential state: under :constant_volume with

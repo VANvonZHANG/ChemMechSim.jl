@@ -19,3 +19,4 @@ docs/superpowers/
 
 # harness-created git worktrees (EnterWorktree)
 .claude/worktrees/
+.tgrep/

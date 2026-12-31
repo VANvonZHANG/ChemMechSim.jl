@@ -32,3 +32,4 @@ include("test_jacobian_sparsity_figure.jl")
 
 include("test_gri30.jl")
 include("test_large_mechanism_smoke.jl")
+include("interfaces/runtests.jl")
