@@ -77,7 +77,17 @@ See [`validation/README.md`](validation/README.md) for details.
 
 Published mechanisms used by the validation and perf scripts:
 
-- `gri30.yaml` — GRI-30 (also mirrored in `test/data/` for the test suite)
+- `gri30.yaml` — GRI-30, shared by gas tests and the platinum mechanism
+- `ptcombust.yaml` — methane oxidation on platinum, with gas species and reactions from `gri30.yaml`
+- `example_data/ammonia-Ru-Ba-YSZ-CSM-2019.yaml` — ammonia synthesis on ruthenium
 - `h2o2.yaml` — H2-O2
 - `FFCM2.yaml` — FFCM-2
 - `AramcoMech3.0.{yaml,MECH,THERM,TRAN}` — Aramco 3.0 (Cantera YAML + original CHEMKIN files)
+
+The platinum, GRI-30 and ruthenium files match the [Cantera 3.2.0](https://cantera.org)
+distribution byte for byte. See the [Cantera license](mechanism/Cantera-License.txt)
+and the citations in the individual files.
+
+The synthetic mechanisms in [mechanism/interfaces/](mechanism/interfaces/) exercise
+surface kinetics, external references, unit conversion and thermodynamic models.
+Keep the files together so that the relative references resolve.

@@ -1,0 +1,10 @@
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [O]
+  species:
+  - ozone.yaml/species: [O3, O2]
+  kinetics: gas
+  reactions:
+  - ozone.yaml/gas-reactions: all
+  state: {T: 300 K, P: 1 atm, X: {O3: 0.00001, O2: 0.99999}}

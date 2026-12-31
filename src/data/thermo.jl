@@ -47,36 +47,35 @@ h_over_RT(m::NASA7, T::Real) = _nasa7_h(_nasa7_coeffs(m, T), T)
 "Dimensionless s/R."
 s_over_R(m::NASA7, T::Real)  = _nasa7_s(_nasa7_coeffs(m, T), T)
 
+include("thermo_models.jl")
+
 "Dimensionless g/RT = h/RT - s/R (used for K_c)."
-g_over_RT(m::NASA7, T::Real) = h_over_RT(m, T) - s_over_R(m, T)
+g_over_RT(m::ThermoModel, T::Real) = h_over_RT(m, T) - s_over_R(m, T)
 
-# —— Equilibrium constant K_c(T) + analytic ∂K_c/∂T (data layer; MTK-free) ——
-# Numeric primitives that the registered `keq`
-# opaque call node will invoke at runtime (Float64). Mirrors the PLOG opaque pattern:
-# the data layer owns the formula; the lowering layer registers the opaque wrapper.
-# Behavior reference: src/lowering/thermo.jl `_equilibrium_constant` (same R_GAS, P_STD).
-
-"Per-reaction precomputed thermo for the equilibrium constant K_c: (NASA7, ν) pairs for
- products and reactants, plus Δν = Σν_prod − Σν_react. Built once per lowering; the opaque
- `keq` call node reads it. MTK-free."
-struct KcData
-    prod::Vector{Tuple{NASA7,Float64}}
-    react::Vector{Tuple{NASA7,Float64}}
+"Standard-state thermochemistry and stoichiometry for a gas equilibrium constant."
+struct KcData{M<:ThermoModel}
+    prod::Vector{Tuple{M,Float64}}
+    react::Vector{Tuple{M,Float64}}
     dnu::Float64
     gas_constant::Float64
     reference_pressure::Float64
+
+    function KcData(prod, react, dnu, R=R_GAS, p=P_STD)
+        model = all(pair -> first(pair) isa NASA7, Iterators.flatten((prod, react))) ? NASA7 : ThermoModel
+        return new{model}(prod, react, dnu, R, p)
+    end
 end
-KcData(prod, react, dnu) = KcData(prod, react, dnu, R_GAS, P_STD)
-"Build KcData from a reaction + mechanism (looks up each species' NASA7 thermo).
- Types unannotated because thermo.jl is included before reaction.jl/mechanism.jl in
- src/ChemMechSim.jl; the names ReactionData/Mechanism/species_by_id resolve at call time
- via Julia's late binding. `rx.products`/`rx.reactants` are Dict{SpeciesID,Float64};
- `species_by_id(mech, sid).thermo` must return NASA7 (ThermoReverse requirement)."
+
 function KcData(rx, mech)
-    prod  = Tuple{NASA7,Float64}[(species_by_id(mech, sid).thermo::NASA7, nu) for (sid,nu) in rx.products]
-    react = Tuple{NASA7,Float64}[(species_by_id(mech, sid).thermo::NASA7, nu) for (sid,nu) in rx.reactants]
+    function terms(side)
+        return map(collect(side)) do (sid, nu)
+            sp = species_by_id(mech, sid)
+            isnothing(sp.thermo) && error("ThermoReverse needs thermo data for species $(sp.name)")
+            (sp.thermo, nu)
+        end
+    end
     dnu = sum(values(rx.products)) - sum(values(rx.reactants))
-    KcData(prod, react, dnu, mech.gas_constant, mech.reference_pressure)
+    return KcData(terms(rx.products), terms(rx.reactants), dnu, mech.gas_constant, mech.reference_pressure)
 end
 
 "Equilibrium constant K_c(T) = exp(-Δg°/RT)·(P°/(R·T))^Δν. MTK-free, generic
@@ -102,30 +101,30 @@ function equilibrium_constant_dT(kcd::KcData, T; R::Real=kcd.gas_constant, P_STD
 end
 
 "Molar cp = (cp/R)·R  [J/(mol·K)]."
-cp_molar(m::NASA7, T::Real; R::Real=R_GAS) = cp_over_R(m, T) * R
+cp_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = cp_over_R(m, T) * R
 
 "Molar h = (h/RT)·R·T  [J/mol]."
-h_molar(m::NASA7, T::Real; R::Real=R_GAS) = h_over_RT(m, T) * R * T
+h_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = h_over_RT(m, T) * R * T
 
 "Molar s = (s/R)·R  [J/(mol·K)]."
-s_molar(m::NASA7, T::Real; R::Real=R_GAS) = s_over_R(m, T) * R
+s_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = s_over_R(m, T) * R
 
 "Molar g = (g/RT)·R·T  [J/mol] (equivalently h - T·s)."
-g_molar(m::NASA7, T::Real; R::Real=R_GAS) = g_over_RT(m, T) * R * T
+g_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = g_over_RT(m, T) * R * T
 
 "Molar internal energy ū = h̄ − R·T  [J/mol] (ideal gas)."
-u_molar(m::NASA7, T::Real; R::Real=R_GAS) = h_molar(m, T; R) - R * T
+u_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = h_molar(m, T; R) - R * T
 
 "Molar constant-volume heat capacity cv = cp − R  [J/(mol·K)] (ideal gas)."
-cv_molar(m::NASA7, T::Real; R::Real=R_GAS) = cp_molar(m, T; R) - R
+cv_molar(m::ThermoModel, T::Real; R::Real=_thermo_R(m)) = cp_molar(m, T; R) - R
 
 "Dimensionless ū/(RT) = h/RT − 1."
-u_over_RT(m::NASA7, T::Real) = h_over_RT(m, T) - 1
+u_over_RT(m::ThermoModel, T::Real) = h_over_RT(m, T) - 1
 
 "Dimensionless cv/R = cp/R − 1."
-cv_over_R(m::NASA7, T::Real) = cp_over_R(m, T) - 1
+cv_over_R(m::ThermoModel, T::Real) = cp_over_R(m, T) - 1
 
-"A species-keyed collection of ThermoModel entries (the NASA-coefficient store)."
+"A species-keyed collection of ThermoModel entries."
 struct ThermoDatabase
     entries::Dict{String,ThermoModel}
 end

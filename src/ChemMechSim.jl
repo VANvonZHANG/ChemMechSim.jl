@@ -36,8 +36,14 @@ export SpeciesData
 include("data/elements.jl")      # atomic masses + molecular_weight
 export molecular_weight, ATOMIC_MASSES
 
+import Catalyst: species, reactions
+include("data/phases.jl")
 include("data/mechanism.jl")      # Mechanism
-export Mechanism
+include("data/thermo_queries.jl")
+include("data/gas_rates.jl")
+export gas_rates
+export cp, enthalpy, entropy, gibbs
+export Mechanism, phases, species, reactions
 
 include("config.jl")             # MechanismConfig
 export MechanismConfig
@@ -50,6 +56,9 @@ include("lowering.jl")
 include("catalyst_interop.jl")
 include("reactor.jl")
 include("validation.jl")
+include("io/cantera_units.jl")
+include("io/thermo.jl")
+export NASA9, Shomate, ConstantCp, PiecewiseGibbs
 include("io/cantera_yaml.jl")
 include("api.jl")
 include("interfaces/Interfaces.jl")

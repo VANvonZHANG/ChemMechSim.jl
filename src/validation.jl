@@ -13,11 +13,11 @@ ValidationReport() = ValidationReport(String[], String[], String[])
 
     validate(mech; config=nothing, T_range=nothing) -> ValidationReport
 
-Checks: element conservation, molecular weights vs elemental composition, NASA7
+Checks: element conservation, molecular weights vs elemental composition, thermo
 temperature-range coverage (`T_range=(Tlo, Thi)` restricts the coverage check),
 third-body efficiencies, duplicate reactions, reverse-rate consistency, and —
 when `config` is supplied with `energy=:adiabatic` — that every species carries
-NASA7 thermo data. `rep.errors` must be fixed; `rep.warnings` deserve a look.
+thermo data. `rep.errors` must be fixed; `rep.warnings` deserve a look.
 
 # Example
 rep = validate(mech; T_range=(300.0, 2500.0))
@@ -29,7 +29,7 @@ function validate(mech::Mechanism;
     rep = ValidationReport()
     _check_element_conservation(mech, rep)
     _check_molecular_weights(mech, rep)
-    _check_nasa_temp_range(mech, rep, T_range)
+    _check_thermo_temp_range(mech, rep, T_range)
     _check_thirdbody_efficiencies(mech, rep)
     _check_duplicate_reactions(mech, rep)
     _check_reverse_consistency(mech, rep)
@@ -80,15 +80,18 @@ function _check_molecular_weights(mech::Mechanism, rep::ValidationReport)
     end
 end
 
-function _check_nasa_temp_range(mech::Mechanism, rep::ValidationReport, T_range)
+_temperature_range(m::Union{NASA9,Shomate}) = (first(m.ranges), last(m.ranges))
+_temperature_range(m::Union{NASA7,ConstantCp,PiecewiseGibbs}) = (m.Tlow, m.Thigh)
+
+function _check_thermo_temp_range(mech::Mechanism, rep::ValidationReport, T_range)
     T_range === nothing && return
     Tmin, Tmax = T_range
     for sp in mech.species
-        sp.thermo isa NASA7 || continue
-        n = sp.thermo
-        (n.Tlow <= Tmin && Tmax <= n.Thigh) ||
+        isnothing(sp.thermo) && continue
+        low, high = _temperature_range(sp.thermo)
+        (low <= Tmin && Tmax <= high) ||
             push!(rep.warnings,
-                  "species $(sp.name) (id $(sp.id)) NASA range [$(n.Tlow),$(n.Thigh)] does not " *
+                  "species $(sp.name) (id $(sp.id)) $(typeof(sp.thermo)) range [$low,$high] does not " *
                   "cover the simulation T range [$Tmin,$Tmax]; results outside the fit are unreliable.")
     end
 end
@@ -133,24 +136,19 @@ function _check_reverse_consistency(mech::Mechanism, rep::ValidationReport)
             sid in ids || continue                      # dangling id: skip (not this check's concern)
             _species_by_id(mech, sid).thermo === nothing &&
                 push!(rep.errors,
-                      "reaction #$j is ThermoReverse but species id $sid lacks NASA thermo " *
+                      "reaction #$j is ThermoReverse but species $(_species_by_id(mech, sid).name) lacks thermo " *
                       "(K_c needs thermo on all reactants/products).")
         end
     end
 end
 _species_by_id(mech::Mechanism, sid) = species_by_id(mech, sid)
 
-"energy=:adiabatic (const-V or const-P) needs NASA7 thermo on every species (the energy
- equation uses cp/cv (const-V) or cp/h (const-P) of each). Reports one error per offending species."
 function _check_energy_thermo(mech::Mechanism, config::MechanismConfig, rep::ValidationReport)
     config.energy === :adiabatic || return
     for sp in mech.species
-        sp.thermo isa NASA7 ||
-            push!(rep.errors,
-                  "energy=:adiabatic requires NASA7 thermo on all species, but $(sp.name) " *
-                  "(id $(sp.id)) has $(sp.thermo === nothing ? "no thermo" :
-                                      "non-NASA7 thermo ($(typeof(sp.thermo)))"). " *
-                  "Provide NASA7 thermo or use energy=:isothermal.")
+        isnothing(sp.thermo) &&
+            push!(rep.errors, "energy=:adiabatic requires NASA7 or other thermo data for " *
+                              "$(sp.name) (id $(sp.id)).")
     end
 end
 

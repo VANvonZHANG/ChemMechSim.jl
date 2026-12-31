@@ -775,12 +775,10 @@ function build_reaction_sharded_jac(mech::Mechanism;
         T = Float64(u[T_idx])
         cvsum = 0.0; dcvsum_dT = 0.0; csum = 0.0
         @inbounds for m in 1:nsp
-            a = _nasa7_coeffs(thermo[m], T)
-            cpR = a[1] + a[2]*T + a[3]*T^2 + a[4]*T^3 + a[5]*T^4
-            cv_vec[m] = (cpR - 1) * mech.gas_constant
-            dcv_dT_vec[m] = mech.gas_constant * (a[2] + 2*a[3]*T + 3*a[4]*T^2 + 4*a[5]*T^3)
-            hRT = a[1] + a[2]*T/2 + a[3]*T^2/3 + a[4]*T^3/4 + a[5]*T^4/5 + a[6]/T
-            u_vec[m] = (hRT - 1) * mech.gas_constant * T
+            th = thermo[m]
+            cv_vec[m] = cv_over_R(th, T) * mech.gas_constant
+            dcv_dT_vec[m] = mech.gas_constant * _dcp_over_R_dT(th, T)
+            u_vec[m] = u_over_RT(th, T) * mech.gas_constant * T
             cm = u[species_state_idx[m]]
             cvsum += cm * cv_vec[m]
             dcvsum_dT += cm * dcv_dT_vec[m]

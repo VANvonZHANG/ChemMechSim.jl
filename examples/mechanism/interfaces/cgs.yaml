@@ -1,0 +1,44 @@
+description: Same chemistry as carbon in ozone.yaml in centimetres and kilojoules.
+units: {length: cm, quantity: mol, activation-energy: kJ/mol}
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [O]
+  species:
+  - ozone.yaml/species: [O3, O2]
+  kinetics: gas
+  reactions: [decay]
+  state: {T: 300 K, P: 1 atm, X: {O3: 0.00001, O2: 0.99999}}
+- name: carbon
+  thermo: ideal-surface
+  adjacent-phases: [gas]
+  elements: [O, C, E]
+  species:
+  - ozone.yaml/species: [V, O3X, OX]
+  kinetics: surface
+  Motz-Wise: true
+  reactions: [turnover]
+  site-density: 2.0e-9
+  state: {T: 300 K, coverages: {V: 1}}
+decay:
+- equation: 2 O3 => 3 O2
+  rate-constant: {A: 5.0e4, b: 0, Ea: 0}
+turnover:
+- equation: O3 + V <=> O3X
+  sticking-coefficient: {A: 0.005, b: 0, Ea: 0}
+  coverage-dependencies:
+    O3X: {a: 0.2, m: 0, E: [-0.4, 0.05, -0.03, 0.025]}
+- equation: O3X => O2 + OX
+  rate-constant: {A: 0.32 1/s, b: 0, Ea: 0.1}
+  coverage-dependencies:
+    OX: [-0.2, 0, 0.6]
+  duplicate: true
+- equation: O3X => O2 + OX
+  rate-constant: {A: 1.2, b: 0, Ea: 300 J/mol}
+  orders: {O3X: 1.25}
+  duplicate: true
+- equation: O3 + OX => 2 O2 + V
+  sticking-coefficient: {A: 0.01, b: 0, Ea: 0}
+  Motz-Wise: false
+  coverage-dependencies:
+    OX: [0, 0.5, 0]

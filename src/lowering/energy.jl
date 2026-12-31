@@ -2,7 +2,6 @@
 # append_constraint_layers! adds the adiabatic energy equation for T to the equation set.
 #   - _energy_ode_constV : dT/dt = -Σⱼ rⱼ·Δūⱼ / Σᵢ cᵢ·cvᵢ  (ū = h̄ - RT, cv = cp - R; U conserved)
 #   - _energy_ode_constP : dT/dt = -V·Σⱼ rⱼ·Δh̄ⱼ / Σᵢ nᵢ·cpᵢ   (H conserved)
-# Both require NASA7 thermo on every species (clear error otherwise).
 
 "Append energy/reactor constraint layers to the equation set. The energy
  layer (:adiabatic) adds the const-V energy ODE for T. `cvar`/`T`/`rates` are the shared species
@@ -19,15 +18,12 @@ end
 
 "Constant-pressure adiabatic energy equation:
  dT/dt = -V·Σⱼ rⱼ·Δh̄ⱼ / Σᵢ nᵢ·cpᵢ, with Δh̄ⱼ = Σ_prod ν·h̄ − Σ_react ν·h̄ and cpᵢ = (cp/R)·R (ideal gas).
- All species must carry NASA7 thermo (clear error otherwise). H = Σnᵢh̄ᵢ(T) is conserved."
+ All species must carry thermo (clear error otherwise). H = Σnᵢh̄ᵢ(T) is conserved."
 function _energy_ode_constP(mech::Mechanism, nvar, Vvar, T, rates, tcx)
     D = ModelingToolkit.D
     R = tcx.R
     for sp in mech.species
-        sp.thermo isa NASA7 ||
-            error("_energy_ode_constP: species $(sp.name) (id $(sp.id)) has no NASA7 thermo; " *
-                  ":adiabatic requires NASA7 thermo on all species. " *
-                  "Use energy=:isothermal or provide NASA7 thermo.")
+        isnothing(sp.thermo) && error(":adiabatic requires NASA7 or other thermo data for $(sp.name)")
     end
     cp_sum = sum(nvar[sp.id] * _cp_over_R(sp.thermo, T, sp.id, tcx) * R for sp in mech.species)   # [J/K]
     src = 0.0
@@ -46,7 +42,7 @@ end
 
 "Per-reaction Δūⱼ = Σ_prod ν·ū − Σ_react ν·ū with ū = (h/RT − 1)·R·T (ideal-gas internal energy).
  Factored out of _energy_rhs_constV so the reaction-sharded adiabatic Jacobian can form each
- reaction's energy contribution (rateⱼ·Δūⱼ) without duplicating the NASA7 h/RT sum."
+ reaction's energy contribution (rateⱼ·Δūⱼ) without duplicating the h/RT sum."
 function _reaction_delta_u(mech::Mechanism, rx::ReactionData, T, tcx)
     R = tcx.R
     du = 0.0
@@ -87,10 +83,7 @@ end
  P-ODE can reuse it without duplicating the Σⱼ rⱼ·Δūⱼ / Σᵢ cᵢ·cvᵢ expression."
 function _energy_rhs_constV(mech::Mechanism, cvar, T, rates, tcx)
     for sp in mech.species
-        sp.thermo isa NASA7 ||
-            error("_energy_rhs_constV: species $(sp.name) (id $(sp.id)) has no NASA7 thermo; " *
-                  ":adiabatic requires NASA7 thermo on all species. " *
-                  "Use energy=:isothermal or provide NASA7 thermo.")
+        isnothing(sp.thermo) && error(":adiabatic requires NASA7 or other thermo data for $(sp.name)")
     end
     cv_sum = _cv_sum_constV(mech, cvar, T, tcx)
     src = sum(rates[j] * (-_reaction_delta_u(mech, rx, T, tcx))
