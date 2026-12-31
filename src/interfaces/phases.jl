@@ -25,8 +25,9 @@ end
 struct SurfacePhase
     id::Symbol
     site_density::Float64
-    SurfacePhase(id::Symbol; site_density) =
-        new(id, _positive(site_density, u"mol/m^2", "$id site_density"))
+    definition::Union{Nothing,ChemMechSim.SurfaceDefinition}
+    SurfacePhase(id::Symbol; site_density, definition=nothing) =
+        new(id, _positive(site_density, u"mol/m^2", "$id site_density"), definition)
 end
 
 abstract type SpeciesRef end
@@ -54,8 +55,20 @@ struct Bath <: SpeciesRef
         new(id, composition_of, _nonnegative(concentration, ChemUnits.conc, "$id concentration"))
 end
 
+_has_vacancy(p::SurfacePhase) = isnothing(p.definition) || !isnothing(p.definition.vacancy)
+
 struct Vacancy <: SpeciesRef
     phase::SurfacePhase
+    function Vacancy(phase::SurfacePhase)
+        _has_vacancy(phase) ||
+            throw(ArgumentError("$(phase.id) has no identified vacancy. Specify vacancies in load_mechanism"))
+        new(phase)
+    end
+end
+
+function _vacancy_species(v::Vacancy)
+    def = v.phase.definition
+    return isnothing(def) ? nothing : def.species[def.vacancy]
 end
 
 struct Composition
@@ -73,7 +86,7 @@ struct Composition
             throw(ArgumentError("$id requires composition_of or an elements dictionary"))
         charge = something(charge, 0)
         charge isa Integer || throw(ArgumentError("$id charge must be an integer"))
-        all(n -> n isa Integer && n > 0, values(elements)) ||
+        all(n isa Integer && (n > 0 || (String(atom) == "E" && n < 0)) for (atom,n) in elements) ||
             throw(ArgumentError("$id element counts must be positive integers"))
         atoms = sort!([String(k) => Int(n) for (k, n) in elements]; by=first)
         allunique(first, atoms) || throw(ArgumentError("$id has duplicate element names"))
@@ -106,7 +119,7 @@ const GasRef = Union{Gas,Bath}
 const LocalRef = Union{SurfaceRef,Inventory}
 
 _id(ref::Gas) = Symbol(ref.species.name)
-_id(::Vacancy) = :vacancy
+_id(v::Vacancy) = isnothing(v.phase.definition) ? :vacancy : Symbol(_vacancy_species(v).name)
 _id(ref::Union{Adsorbate,Inventory,Bath}) = ref.id
 
 _sites(::SpeciesRef) = 0
@@ -115,12 +128,12 @@ _sites(ref::Adsorbate) = ref.sites
 
 _elements(ref::Gas) = ref.species.elements
 _elements(ref::Bath) = _elements(ref.gas)
-_elements(::Vacancy) = Dict{String,Int}()
+_elements(v::Vacancy) = isnothing(v.phase.definition) ? Dict{String,Int}() : _vacancy_species(v).elements
 _elements(ref::Union{Adsorbate,Inventory}) = Dict{String,Int}(ref.composition.atoms)
 
 _charge(ref::Gas) = ref.charge
 _charge(ref::Bath) = _charge(ref.gas)
-_charge(::Vacancy) = 0
+_charge(v::Vacancy) = -get(_elements(v), "E", 0)
 _charge(ref::Union{Adsorbate,Inventory}) = ref.composition.charge
 
 _mass(ref::Gas) = _positive(ref.species.molecular_weight, ChemUnits.molmass,

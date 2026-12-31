@@ -1,0 +1,47 @@
+case	phase	selected	reversible	excluded	instances	assembled	reason
+ammonia.explicit	gas	0	0	0	gas	0	all selected
+ammonia.explicit	Ru_surface	12	0	0	wall	12	all selected
+base1100.explicit	gas	186	180	139	gas	186	declared-species
+base1100.explicit	Pt_surf	24	3	0	wall	24	all selected
+base1100.eliminate	gas	186	180	139	gas	186	declared-species
+base1100.eliminate	Pt_surf	24	3	0	wall	24	all selected
+base900.explicit	gas	186	180	139	gas	186	declared-species
+base900.explicit	Pt_surf	24	3	0	wall	24	all selected
+base900.eliminate	gas	186	180	139	gas	186	declared-species
+base900.eliminate	Pt_surf	24	3	0	wall	24	all selected
+cgs.explicit	gas	1	0	0	gas	1	all selected
+cgs.explicit	carbon	4	1	0	dust	4	all selected
+combined.explicit	gas	1	0	0	gas	1	all selected
+combined.explicit	carbon	4	1	0	fine,coarse	8	all selected
+combined.explicit	oxide	3	1	0	mineral	3	all selected
+dense.explicit	gas	0	0	0	gas	0	all selected
+dense.explicit	dense	3	3	0	wall	3	all selected
+dil1100.explicit	gas	186	180	139	gas	186	declared-species
+dil1100.explicit	Pt_surf	24	3	0	wall	24	all selected
+dil1100.eliminate	gas	186	180	139	gas	186	declared-species
+dil1100.eliminate	Pt_surf	24	3	0	wall	24	all selected
+dil900.explicit	gas	186	180	139	gas	186	declared-species
+dil900.explicit	Pt_surf	24	3	0	wall	24	all selected
+dil900.eliminate	gas	186	180	139	gas	186	declared-species
+dil900.eliminate	Pt_surf	24	3	0	wall	24	all selected
+external.explicit	gas	1	0	0	gas	1	all selected
+external.explicit	carbon	4	1	0	fine,coarse	8	all selected
+external.explicit	oxide	3	1	0	mineral	3	all selected
+film.explicit	gas	0	0	0	gas	0	all selected
+film.explicit	film	3	3	0	wall	3	all selected
+iso1100.explicit	gas	186	180	139	gas	186	declared-species
+iso1100.explicit	Pt_surf	24	3	0	wall	24	all selected
+iso1100.eliminate	gas	186	180	139	gas	186	declared-species
+iso1100.eliminate	Pt_surf	24	3	0	wall	24	all selected
+iso900.explicit	gas	186	180	139	gas	186	declared-species
+iso900.explicit	Pt_surf	24	3	0	wall	24	all selected
+iso900.eliminate	gas	186	180	139	gas	186	declared-species
+iso900.eliminate	Pt_surf	24	3	0	wall	24	all selected
+ozone.explicit	gas	1	0	0	gas	1	all selected
+ozone.explicit	carbon	4	1	0	dust	4	all selected
+ozone.explicit	oxide	3	1	0		0	not installed
+renamed.explicit	gas	1	0	0	gas	1	all selected
+renamed.explicit	grain	4	1	0	dust	4	all selected
+split.explicit	gas	1	0	0	gas	1	all selected
+split.explicit	carbon	4	1	0	fine,coarse	8	all selected
+split.explicit	oxide	3	1	0	mineral	3	all selected

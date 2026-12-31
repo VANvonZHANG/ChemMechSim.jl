@@ -248,29 +248,17 @@ extract_system(r::BatchReactor) = extract_system(r.phase)
 
 "Build an ODEProblem from a BatchReactor. `u0` is a Dict(speciesname => value);
  `params` is an optional Pair vector."
-build_problem(r::BatchReactor, u0::AbstractDict, tspan; params=Pair[], jac::Bool=false,
-              jac_chunked::Bool=false, jac_strategy::Symbol=:auto,
-              param_vjp::Bool=false, chunk_size::Int=200,
-              cse_chunk_size::Int=chunk_size, write_chunk_size::Int=500) =
-    build_problem(r.phase, u0, tspan; params=params, jac=jac,
-                  jac_chunked=jac_chunked, jac_strategy=jac_strategy,
-                  param_vjp=param_vjp,
-                  chunk_size=chunk_size, cse_chunk_size=cse_chunk_size,
-                  write_chunk_size=write_chunk_size)
+build_problem(r::BatchReactor{ChemPhaseSystem}, u0::AbstractDict, tspan; kwargs...) =
+    build_problem(r.phase, u0, tspan; kwargs...)
 
-"""Simulate a `BatchReactor` over `tspan`; see the `ChemPhaseSystem` method
-for the full argument documentation (the kwargs are identical)."""
-function simulate(r::BatchReactor, tspan=(0.0, 1.0); u0, solver=Tsit5(),
-                  params=Pair[], jac::Bool=false, jac_chunked::Bool=false,
-                  jac_strategy::Symbol=:auto,
-                  param_vjp::Bool=false,
-                  chunk_size::Int=200, cse_chunk_size::Int=chunk_size,
-                  write_chunk_size::Int=500, kwargs...)
-    return simulate(r.phase, tspan; u0=u0, solver=solver, params=params, jac=jac,
-                    jac_chunked=jac_chunked, jac_strategy=jac_strategy,
-                    param_vjp=param_vjp,
-                    chunk_size=chunk_size, cse_chunk_size=cse_chunk_size,
-                    write_chunk_size=write_chunk_size, kwargs...)
+function simulate(r::BatchReactor{ChemPhaseSystem}, tspan=(0.0, 1.0); u0=nothing,
+                  temperature=nothing, pressure=nothing, X=nothing, Y=nothing,
+                  concentrations=nothing, coverages=Dict(), params=Pair[], kwargs...)
+    isempty(coverages) || throw(ArgumentError("coverages require installed surfaces"))
+    if isnothing(u0) || u0 isa _BatchState || any(!isnothing, (temperature,pressure,X,Y,concentrations))
+        u0, params = _gas_inputs(r; u0, temperature, pressure, X, Y, concentrations, params)
+    end
+    return simulate(r.phase, tspan; u0, params, kwargs...)
 end
 
 "Generate standalone RHS Julia code from a BatchReactor's system."

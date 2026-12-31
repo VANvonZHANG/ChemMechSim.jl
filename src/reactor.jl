@@ -1,7 +1,3 @@
-# Reactor assembly. Ships a minimal ChemPhaseSystem: the lowering entry
-# point / wrapper around a Mechanism (+ optional Catalyst import). The full
-# The @mtkmodel reactor family is a possible future addition.
-
 "A ChemPhaseSystem wraps a lowered MTK ODESystem with its source Mechanism and config."
 struct ChemPhaseSystem
     sys::Any          # an mtkcompile'd ModelingToolkit.ODESystem
@@ -24,18 +20,9 @@ function ChemPhaseSystem(rn; config::MechanismConfig=MechanismConfig(), checks::
     return ChemPhaseSystem(import_from_catalyst(rn); config=config, checks=checks)
 end
 
-# Reactor assembly. The zero-point BatchReactor: a thin
-# wrapper around a ChemPhaseSystem that provides the Layer-1 script API and the
-# solve/build/extract dispatch surface. On the :kinetic zero-point the reactor
-# adds NO constraint equations (a bare ODE by design), so it
-# is a plain struct rather than an @mtkmodel — the @mtkmodel reactor family
-# (which composes constraint layers) can build on this once the energy/EOS
-# layers it would compose actually exist.
-
-"""A `ChemPhaseSystem` wrapper — the Layer-1 reactor entry point: the
-script-level object accepted by `simulate` / `build_problem` / `extract_system`."""
-struct BatchReactor
-    phase::ChemPhaseSystem
+"A gas phase or a coupled gas and surface system for simulation."
+struct BatchReactor{P}
+    phase::P
     name::Symbol
 end
 
@@ -43,9 +30,15 @@ end
 
     BatchReactor(mech; mode=nothing, energy=:isothermal, constraint=:none,
                  eos=:off, thermo_data=:none, reverse_rate=:irreversible,
-                 state_basis=:concentration, checks=true, name=:batch)
+                 state_basis=:concentration, checks=true, name=:batch,
+                 surfaces=nothing, site_balance=:explicit)
 
-Keyword args mirror `MechanismConfig` (defaults = the `:kinetic` zero-point);
+For a multiphase mechanism, set `surfaces` to a list of instance specifications.
+Each one gives a phase name, an optional unique id and either area per volume
+or radius and number density in SI units. Use an empty list to select only the gas.
+Coupled systems support isothermal and adiabatic constant-volume operation.
+
+Gas-only keyword arguments mirror `MechanismConfig` (defaults = the `:kinetic` zero-point);
 pass `mode` to select a convenience preset (`:kinetic`, `:fixedT`,
 `:adiabatic_constV`, `:adiabatic_constP`) — when given it overrides the
 individual layer kwargs. `checks` forwards to `lower_to_mtk` (pass `false` for
@@ -64,13 +57,24 @@ function BatchReactor(mech::Mechanism;
         reverse_rate::Symbol=:irreversible,
         state_basis::Symbol=:concentration,
         checks::Bool=true,
-        name::Symbol=:batch)
+        name::Symbol=:batch, surfaces=nothing, site_balance=:explicit)
+    if !isnothing(surfaces) && !isempty(surfaces)
+        return _install(mech, surfaces; name, mode, energy, constraint, eos, state_basis,
+                        thermo_data, reverse_rate, checks, site_balance)
+    end
+    if !isempty(mech.surfaces)
+        isnothing(surfaces) && _require_gas_selection(mech)
+        mech = _gas_only(mech)
+        if energy === :adiabatic && isnothing(mode) && constraint === :none
+            constraint = :constant_volume
+        end
+    end
     config = isnothing(mode) ?
         MechanismConfig(energy=energy, constraint=constraint, eos=eos,
                         thermo_data=thermo_data, reverse_rate=reverse_rate,
                         state_basis=state_basis) :
         convenience_config(mode)
-    phase = ChemPhaseSystem(mech; config=config, checks=checks)   # lower_to_mtk guards zero-point
+    phase = ChemPhaseSystem(mech; config=config, checks=checks)
     return BatchReactor(phase, name)
 end
 
@@ -86,14 +90,9 @@ BatchReactor(s::AbstractString; kwargs...) =
           "load it first with `load_mechanism(path)` and pass the resulting Mechanism " *
           "(or pass a Catalyst ReactionSystem).")
 
-Base.show(io::IO, r::BatchReactor) =
+Base.show(io::IO, r::BatchReactor{ChemPhaseSystem}) =
     print(io, "BatchReactor(:$(r.name), energy=$(r.phase.config.energy), " *
               "constraint=$(r.phase.config.constraint))")
-
-# —— Convenience modes ——————————————————————————————————————————
-# Short symbols that expand to a MechanismConfig. Only :kinetic (the zero-point)
-# is lowerable now; the others document the target API and error helpfully
-# (via lower_to_mtk's zero-point guard) until their layers (EOS/energy/NASA) land.
 
 const _CONVENIENCE_MODES = Dict{Symbol,MechanismConfig}(
     :kinetic          => MechanismConfig(),

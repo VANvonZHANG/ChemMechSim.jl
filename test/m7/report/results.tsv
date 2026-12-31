@@ -1,0 +1,403 @@
+case	metric	max_error	limit	location	status
+ammonia.explicit	surface.forward	2.410334530654795e-15	1.0e-12	wall ammonia-Ru-Ba-YSZ-CSM-2019.yaml/reactions[12] NH3(s) + Ru(s) => H(s) + NH2(s) at 720.0 K (positive)	PASS
+ammonia.explicit	surface.kf	1.9705895049772935e-15	1.0e-12	wall ammonia-Ru-Ba-YSZ-CSM-2019.yaml/reactions[12] NH3(s) + Ru(s) => H(s) + NH2(s) at 720.0 K (positive)	PASS
+ammonia.explicit	surface.kr	0.0	1.0e-12	wall ammonia-Ru-Ba-YSZ-CSM-2019.yaml/reactions[1] N2 + 2 Ru(s) => 2 N(s) at 720.0 K (positive)	PASS
+ammonia.explicit	surface.net	2.410334530654795e-15	1.0e-12	wall ammonia-Ru-Ba-YSZ-CSM-2019.yaml/reactions[12] NH3(s) + Ru(s) => H(s) + NH2(s) at 720.0 K (positive)	PASS
+ammonia.explicit	surface.reverse	0.0	1.0e-12	wall ammonia-Ru-Ba-YSZ-CSM-2019.yaml/reactions[1] N2 + 2 Ru(s) => 2 N(s) at 720.0 K (positive)	PASS
+ammonia.explicit	concentration_mol_m3	7.140954494389007e-13	1.184807980874021e-5	H2 at 7.943282347242821 s	PASS
+ammonia.explicit	coverage	1.3617207361704686e-10	1.0e-6	wall:N(s) at 0.1 s	PASS
+ammonia.explicit	temperature_K	0.0	0.0007199999999999999	0.0 s	PASS
+ammonia.explicit	final_K	0.0	0.0007199999999999999	10.0 s	PASS
+ammonia.explicit	sites.wall	9.100276088247483e-12	1.0e-8	8.912509381337477 s	PASS
+ammonia.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+ammonia.explicit	balance.H	4.256692102192182e-15	1.0e-8	0.31622776601683794 s	PASS
+ammonia.explicit	balance.N	6.783319899603562e-15	1.0e-8	1.584893192461114e-6 s	PASS
+ammonia.explicit	balance.Ru	9.100496781206216e-12	1.0e-8	8.912509381337477 s	PASS
+base1100.explicit	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+base1100.explicit	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+base1100.explicit	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+base1100.explicit	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.explicit	surface.forward	3.954615331995404e-15	1.0e-12	wall ptcombust.yaml/reactions[24] CO(S) + PT(S) => C(S) + O(S) at 1100.0 K (positive)	PASS
+base1100.explicit	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+base1100.explicit	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.explicit	surface.net	3.981188359709174e-15	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 1100.0 K (positive)	PASS
+base1100.explicit	surface.reverse	4.761654952451184e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.explicit	concentration_mol_m3	1.771854774013093e-9	2.0e-5	O2 at 0.0028561 s	PASS
+base1100.explicit	coverage	1.3087414485468685e-9	2.0e-6	wall:PT(S) at 1.0 s	PASS
+base1100.explicit	temperature_K	1.5722011994512286e-6	0.01	0.00285595 s	PASS
+base1100.explicit	final_K	1.2748614608426578e-7	1.0e-5	1.0 s	PASS
+base1100.explicit	sites.wall	1.3425434097769084e-9	1.0e-8	1.0 s	PASS
+base1100.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+base1100.explicit	balance.C	4.5336432541080246e-11	1.0e-8	1.0 s	PASS
+base1100.explicit	balance.H	2.4222025499225564e-10	1.0e-8	1.0 s	PASS
+base1100.explicit	balance.O	1.2197030814304524e-10	1.0e-8	1.0 s	PASS
+base1100.explicit	balance.Pt	1.3425434768382682e-9	1.0e-8	1.0 s	PASS
+base1100.explicit	energy	7.078992989102476e-12	1.0e-8	0.0028664 s	PASS
+base1100.eliminate	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+base1100.eliminate	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+base1100.eliminate	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.forward	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.net	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	surface.reverse	1.3157204473878273e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+base1100.eliminate	concentration_mol_m3	5.896299004604089e-10	2.0e-5	O2 at 0.0028561 s	PASS
+base1100.eliminate	coverage	1.913680325316136e-11	2.0e-6	wall:PT(S) at 0.00285635 s	PASS
+base1100.eliminate	temperature_K	5.236156539467629e-7	0.01	0.00285595 s	PASS
+base1100.eliminate	final_K	4.0836766856955364e-8	1.0e-5	1.0 s	PASS
+base1100.eliminate	sites.wall	4.440892098500626e-16	2.0e-15	0.002708 s	PASS
+base1100.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+base1100.eliminate	balance.C	7.41074413045355e-12	1.0e-8	1.0 s	PASS
+base1100.eliminate	balance.H	3.266858082892491e-10	1.0e-8	1.0 s	PASS
+base1100.eliminate	balance.O	1.1348099695081366e-10	1.0e-8	1.0 s	PASS
+base1100.eliminate	balance.Pt	3.204972612010507e-16	1.0e-8	1.1659e-12 s	PASS
+base1100.eliminate	energy	1.5380270061869834e-12	1.0e-8	0.00289315 s	PASS
+base900.explicit	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+base900.explicit	gas.net	1.801952445468401e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+base900.explicit	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+base900.explicit	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.explicit	surface.forward	3.835762637020948e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 900.0 K (positive)	PASS
+base900.explicit	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+base900.explicit	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.explicit	surface.net	1.1170166470289127e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.explicit	surface.reverse	1.1564407639828743e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.explicit	concentration_mol_m3	6.839975963401912e-8	2.0e-5	O2 at 0.02023745 s	PASS
+base900.explicit	coverage	3.488998645551078e-9	2.0e-6	wall:PT(S) at 1.0 s	PASS
+base900.explicit	temperature_K	5.027151109970873e-5	0.01	0.0202373 s	PASS
+base900.explicit	final_K	2.15029558603419e-7	1.0e-5	1.0 s	PASS
+base900.explicit	sites.wall	3.5833815914543266e-9	1.0e-8	1.0 s	PASS
+base900.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+base900.explicit	balance.C	9.009097920490158e-12	1.0e-8	1.0 s	PASS
+base900.explicit	balance.H	6.620151078374117e-12	1.0e-8	0.8576958985908946 s	PASS
+base900.explicit	balance.O	1.595912826949727e-11	1.0e-8	1.0 s	PASS
+base900.explicit	balance.Pt	3.5833816450783897e-9	1.0e-8	1.0 s	PASS
+base900.explicit	energy	2.9486331018479688e-9	1.0e-8	0.02023735 s	PASS
+base900.eliminate	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+base900.eliminate	gas.net	1.801952445468401e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+base900.eliminate	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+base900.eliminate	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.eliminate	surface.forward	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+base900.eliminate	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+base900.eliminate	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+base900.eliminate	surface.net	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+base900.eliminate	surface.reverse	1.6798650888065947e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 900.0 K (positive)	PASS
+base900.eliminate	concentration_mol_m3	6.355222059717391e-8	2.0e-5	O2 at 0.0202375 s	PASS
+base900.eliminate	coverage	2.0992314553325286e-9	2.0e-6	wall:PT(S) at 0.02023775 s	PASS
+base900.eliminate	temperature_K	4.6688819566043094e-5	0.01	0.0202373 s	PASS
+base900.eliminate	final_K	4.614776116795838e-9	1.0e-5	1.0 s	PASS
+base900.eliminate	sites.wall	4.440892098500626e-16	2.0e-15	7.94328e-11 s	PASS
+base900.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+base900.eliminate	balance.C	6.64001363601081e-12	1.0e-8	1.0 s	PASS
+base900.eliminate	balance.H	3.45434513668495e-11	1.0e-8	1.0 s	PASS
+base900.eliminate	balance.O	1.1232543474479642e-11	1.0e-8	0.9261187281287938 s	PASS
+base900.eliminate	balance.Pt	4.807458918015761e-16	1.0e-8	0.020227 s	PASS
+base900.eliminate	energy	2.9488574700391176e-9	1.0e-8	0.0202373 s	PASS
+cgs.explicit	gas.forward	2.0051090305150219e-16	1.0e-12	gas cgs.yaml/decay[1] 2 O3 => 3 O2 at 300.0 K (initial)	PASS
+cgs.explicit	gas.net	2.0051090305150219e-16	1.0e-12	gas cgs.yaml/decay[1] 2 O3 => 3 O2 at 300.0 K (initial)	PASS
+cgs.explicit	gas.reverse	0.0	1.0e-12	gas cgs.yaml/decay[1] 2 O3 => 3 O2 at 300.0 K (positive)	PASS
+cgs.explicit	surface.Kc	2.29662268756348e-14	1.0e-12	dust cgs.yaml/turnover[1] O3 + V <=> O3X at 300.0 K (positive)	PASS
+cgs.explicit	surface.forward	6.119920886332515e-16	1.0e-12	dust cgs.yaml/turnover[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+cgs.explicit	surface.kf	2.2628429577286213e-16	1.0e-12	dust cgs.yaml/turnover[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+cgs.explicit	surface.kr	2.3202523064739907e-14	1.0e-12	dust cgs.yaml/turnover[1] O3 + V <=> O3X at 300.0 K (initial)	PASS
+cgs.explicit	surface.net	6.119920886332515e-16	1.0e-12	dust cgs.yaml/turnover[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+cgs.explicit	surface.reverse	2.251870848002073e-14	1.0e-12	dust cgs.yaml/turnover[1] O3 + V <=> O3X at 300.0 K (positive)	PASS
+cgs.explicit	concentration_mol_m3	2.6290081223123707e-13	4.062158169580156e-5	O2 at 8.912509381337477 s	PASS
+cgs.explicit	coverage	2.2074897465529375e-11	1.0e-6	dust:O3X at 10.0 s	PASS
+cgs.explicit	temperature_K	0.0	0.0003	0.0 s	PASS
+cgs.explicit	final_K	0.0	0.0003	10.0 s	PASS
+cgs.explicit	sites.dust	1.9984014443252818e-15	1.0e-8	0.7079457843841402 s	PASS
+cgs.explicit	balance.C	1.8634724839594607e-15	1.0e-8	0.00794328234724282 s	PASS
+cgs.explicit	balance.E	1.8634724839594607e-15	1.0e-8	0.00794328234724282 s	PASS
+cgs.explicit	balance.O	1.924064137365607e-15	1.0e-8	0.04466835921509635 s	PASS
+combined.explicit	gas.forward	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+combined.explicit	gas.net	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+combined.explicit	gas.reverse	0.0	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+combined.explicit	surface.Kc	9.12559789718211e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+combined.explicit	surface.forward	5.867226295123982e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+combined.explicit	surface.kf	2.5244666184210657e-16	1.0e-12	coarse ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+combined.explicit	surface.kr	9.143811147084172e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+combined.explicit	surface.net	9.473732107857168e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (initial)	PASS
+combined.explicit	surface.reverse	9.427262535181994e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+combined.explicit	concentration_mol_m3	2.4158453015843406e-13	4.3222445364703735e-5	O2 at 8.912509381337477 s	PASS
+combined.explicit	coverage	2.573680157880176e-11	1.0e-6	coarse:O3X at 8.912509381337477 s	PASS
+combined.explicit	temperature_K	0.0	0.00031999999999999997	0.0 s	PASS
+combined.explicit	final_K	0.0	0.00031999999999999997	10.0 s	PASS
+combined.explicit	sites.fine	9.992007221626409e-16	1.0e-8	6.309573444801943e-5 s	PASS
+combined.explicit	sites.coarse	1.9984014443252818e-15	1.0e-8	7.943282347242821 s	PASS
+combined.explicit	sites.mineral	1.9984014443252818e-15	1.0e-8	0.4466835921509635 s	PASS
+combined.explicit	balance.C	1.2941710129652983e-15	1.0e-8	10.0 s	PASS
+combined.explicit	balance.E	1.3240077537360557e-15	1.0e-8	0.4466835921509635 s	PASS
+combined.explicit	balance.O	3.1233997330801156e-15	1.0e-8	8.912509381337477 s	PASS
+combined.explicit	balance.Si	2.1458167997108943e-15	1.0e-8	0.7079457843841402 s	PASS
+dense.explicit	surface.Kc	8.829511271962938e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 1000.0 K (positive)	PASS
+dense.explicit	surface.forward	7.915972230800051e-16	1.0e-12	wall thermo.yaml/reactions[1] H2 + 2 U <=> 2 Z at 700.0 K (initial)	PASS
+dense.explicit	surface.kf	5.797039562407526e-16	1.0e-12	wall thermo.yaml/reactions[1] H2 + 2 U <=> 2 Z at 599.99 K (positive)	PASS
+dense.explicit	surface.kr	8.800219699873666e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 1000.0 K (positive)	PASS
+dense.explicit	surface.net	9.002910306974694e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 1000.0 K (positive)	PASS
+dense.explicit	surface.reverse	9.002910306974694e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 1000.0 K (positive)	PASS
+dense.explicit	concentration_mol_m3	8.750333790885634e-12	1.030905900366223e-5	H2 at 0.4466835921509635 s	PASS
+dense.explicit	coverage	4.3945236338771565e-11	1.0e-6	wall:U at 0.4466835921509635 s	PASS
+dense.explicit	temperature_K	1.3153567124390975e-10	0.0007	0.4466835921509635 s	PASS
+dense.explicit	final_K	1.5916157281026244e-12	0.0007	10.0 s	PASS
+dense.explicit	sites.wall	2.6645352591003757e-15	1.0e-8	2.5118864315095824 s	PASS
+dense.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+dense.explicit	balance.H	4.7967700333887706e-15	1.0e-8	0.354813389233576 s	PASS
+dense.explicit	balance.He	0.0	1.0e-8	0.0 s	PASS
+dense.explicit	balance.Ne	0.0	1.0e-8	0.0 s	PASS
+dense.explicit	balance.Si	2.6367796834847468e-15	1.0e-8	2.5118864315095824 s	PASS
+dense.explicit	energy	2.870780570581336e-15	1.0e-8	0.4466835921509635 s	PASS
+dense.explicit	equilibrium.chemical_potential	3.684328171070809e-16	1.0e-12	2 Z <=> D at 700 K	PASS
+dense.explicit	equilibrium.final	6.6360420691306296e-15	1.0e-12	H2 + 2 U <=> 2 Z at 701.0979079300308 K	PASS
+dil1100.explicit	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+dil1100.explicit	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+dil1100.explicit	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.forward	3.954615331995404e-15	1.0e-12	wall ptcombust.yaml/reactions[24] CO(S) + PT(S) => C(S) + O(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.net	3.981188359709174e-15	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	surface.reverse	4.761654952451184e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.explicit	concentration_mol_m3	5.733891139669822e-11	2.0e-5	O2 at 0.0034177 s	PASS
+dil1100.explicit	coverage	5.506566314039674e-10	2.0e-6	wall:PT(S) at 1.0 s	PASS
+dil1100.explicit	temperature_K	7.470498530892655e-8	0.01	0.00341685 s	PASS
+dil1100.explicit	final_K	2.687147571123205e-8	1.0e-5	1.0 s	PASS
+dil1100.explicit	sites.wall	5.629018362540705e-10	1.0e-8	1.0 s	PASS
+dil1100.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+dil1100.explicit	balance.C	9.696089107770412e-12	1.0e-8	1.0 s	PASS
+dil1100.explicit	balance.H	5.3981100322528855e-11	1.0e-8	1.0 s	PASS
+dil1100.explicit	balance.O	2.953388318735205e-12	1.0e-8	1.0 s	PASS
+dil1100.explicit	balance.Pt	5.629019994892228e-10	1.0e-8	1.0 s	PASS
+dil1100.explicit	energy	1.8195264208068914e-12	1.0e-8	0.0034458 s	PASS
+dil1100.eliminate	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+dil1100.eliminate	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+dil1100.eliminate	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.forward	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.net	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	surface.reverse	1.3157204473878273e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+dil1100.eliminate	concentration_mol_m3	2.013719191396035e-10	2.0e-5	O2 at 0.00341775 s	PASS
+dil1100.eliminate	coverage	1.3723532726883647e-11	2.0e-6	wall:O(S) at 0.0034185 s	PASS
+dil1100.eliminate	temperature_K	2.340111677767709e-7	0.01	0.00341735 s	PASS
+dil1100.eliminate	final_K	2.6774614525493234e-8	1.0e-5	1.0 s	PASS
+dil1100.eliminate	sites.wall	4.440892098500626e-16	2.0e-15	0.002974 s	PASS
+dil1100.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+dil1100.eliminate	balance.C	2.4973274828669533e-12	1.0e-8	0.8576958985908946 s	PASS
+dil1100.eliminate	balance.H	7.617494160025096e-11	1.0e-8	1.0 s	PASS
+dil1100.eliminate	balance.O	1.3567256791315319e-11	1.0e-8	0.9261187281287938 s	PASS
+dil1100.eliminate	balance.Pt	4.807458918015761e-16	1.0e-8	0.0034157 s	PASS
+dil1100.eliminate	energy	7.733335323322328e-13	1.0e-8	0.00344435 s	PASS
+dil900.explicit	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+dil900.explicit	gas.net	1.7604308858668585e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+dil900.explicit	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+dil900.explicit	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.explicit	surface.forward	3.835762637020948e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 900.0 K (positive)	PASS
+dil900.explicit	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+dil900.explicit	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.explicit	surface.net	1.1170166470289127e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.explicit	surface.reverse	1.1564407639828743e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.explicit	concentration_mol_m3	2.8390990669535654e-9	2.0e-5	O2 at 0.02092475 s	PASS
+dil900.explicit	coverage	6.903618787745813e-10	2.0e-6	wall:PT(S) at 0.8576958985908946 s	PASS
+dil900.explicit	temperature_K	2.775401299004443e-6	0.01	0.0209244 s	PASS
+dil900.explicit	final_K	3.825334715656936e-9	1.0e-5	1.0 s	PASS
+dil900.explicit	sites.wall	7.077181063408489e-10	1.0e-8	0.8576958985908946 s	PASS
+dil900.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+dil900.explicit	balance.C	1.6583247352024488e-12	1.0e-8	0.8576958985908946 s	PASS
+dil900.explicit	balance.H	2.6145811901454656e-11	1.0e-8	1.0 s	PASS
+dil900.explicit	balance.O	1.2115306796583113e-11	1.0e-8	1.0 s	PASS
+dil900.explicit	balance.Pt	7.077180459683951e-10	1.0e-8	0.8576958985908946 s	PASS
+dil900.explicit	energy	2.1037162840122423e-9	1.0e-8	0.02092425 s	PASS
+dil900.eliminate	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+dil900.eliminate	gas.net	1.7604308858668585e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+dil900.eliminate	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+dil900.eliminate	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.eliminate	surface.forward	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+dil900.eliminate	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+dil900.eliminate	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+dil900.eliminate	surface.net	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+dil900.eliminate	surface.reverse	1.6798650888065947e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 900.0 K (positive)	PASS
+dil900.eliminate	concentration_mol_m3	2.8231222914953946e-9	2.0e-5	O2 at 0.02092475 s	PASS
+dil900.eliminate	coverage	1.9232707440530739e-10	2.0e-6	wall:O(S) at 0.02092565 s	PASS
+dil900.eliminate	temperature_K	2.7587889235292096e-6	0.01	0.0209244 s	PASS
+dil900.eliminate	final_K	5.386027623899281e-9	1.0e-5	1.0 s	PASS
+dil900.eliminate	sites.wall	4.440892098500626e-16	2.0e-15	0.020313 s	PASS
+dil900.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+dil900.eliminate	balance.C	4.884930833418805e-12	1.0e-8	1.0 s	PASS
+dil900.eliminate	balance.H	5.5236731604593004e-12	1.0e-8	0.3686945064519574 s	PASS
+dil900.eliminate	balance.O	4.0677527356948745e-12	1.0e-8	0.9261187281287938 s	PASS
+dil900.eliminate	balance.Pt	3.204972612010507e-16	1.0e-8	5.4117e-12 s	PASS
+dil900.eliminate	energy	2.1046798910532184e-9	1.0e-8	0.0794328234724282 s	PASS
+external.explicit	gas.forward	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+external.explicit	gas.net	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+external.explicit	gas.reverse	0.0	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+external.explicit	surface.Kc	9.12559789718211e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+external.explicit	surface.forward	5.867226295123982e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+external.explicit	surface.kf	2.5244666184210657e-16	1.0e-12	coarse ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+external.explicit	surface.kr	9.143811147084172e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+external.explicit	surface.net	9.473732107857168e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (initial)	PASS
+external.explicit	surface.reverse	9.427262535181994e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+external.explicit	concentration_mol_m3	2.4158453015843406e-13	4.3222445364703735e-5	O2 at 8.912509381337477 s	PASS
+external.explicit	coverage	2.573680157880176e-11	1.0e-6	coarse:O3X at 8.912509381337477 s	PASS
+external.explicit	temperature_K	0.0	0.00031999999999999997	0.0 s	PASS
+external.explicit	final_K	0.0	0.00031999999999999997	10.0 s	PASS
+external.explicit	sites.fine	9.992007221626409e-16	1.0e-8	6.309573444801943e-5 s	PASS
+external.explicit	sites.coarse	1.9984014443252818e-15	1.0e-8	7.943282347242821 s	PASS
+external.explicit	sites.mineral	1.9984014443252818e-15	1.0e-8	0.4466835921509635 s	PASS
+external.explicit	balance.C	1.2941710129652983e-15	1.0e-8	10.0 s	PASS
+external.explicit	balance.E	1.3240077537360557e-15	1.0e-8	0.4466835921509635 s	PASS
+external.explicit	balance.O	3.1233997330801156e-15	1.0e-8	8.912509381337477 s	PASS
+external.explicit	balance.Si	2.1458167997108943e-15	1.0e-8	0.7079457843841402 s	PASS
+film.explicit	cp	7.571362003856729e-15	1.0e-12	gas/Ar at 600.01 K	PASS
+film.explicit	enthalpy	1.2861651782191583e-14	1.0e-12	gas/He at 298.14 K	PASS
+film.explicit	entropy	6.273025191582789e-15	1.0e-12	film/Z at 298.16 K	PASS
+film.explicit	gibbs	7.440702458948476e-15	1.0e-12	film/D at 599.99 K	PASS
+film.explicit	surface.Kc	8.542740247361986e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 298.16 K (positive)	PASS
+film.explicit	surface.forward	7.915972230800051e-16	1.0e-12	wall thermo.yaml/reactions[1] H2 + 2 U <=> 2 Z at 700.0 K (initial)	PASS
+film.explicit	surface.kf	5.797039562407526e-16	1.0e-12	wall thermo.yaml/reactions[1] H2 + 2 U <=> 2 Z at 599.99 K (positive)	PASS
+film.explicit	surface.kr	8.527859229586553e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 298.16 K (positive)	PASS
+film.explicit	surface.net	8.532774107472457e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 298.16 K (positive)	PASS
+film.explicit	surface.reverse	8.532774107472457e-15	1.0e-12	wall thermo.yaml/reactions[3] 2 Z <=> D at 298.16 K (positive)	PASS
+film.explicit	concentration_mol_m3	4.8618886694384855e-12	1.030905900366223e-5	H2 at 0.14125375446227553 s	PASS
+film.explicit	coverage	4.8671011665391006e-11	1.0e-6	wall:U at 0.15848931924611173 s	PASS
+film.explicit	temperature_K	0.0	0.0007	0.0 s	PASS
+film.explicit	final_K	0.0	0.0007	10.0 s	PASS
+film.explicit	sites.wall	1.1102230246251565e-15	1.0e-8	0.5011872336272735 s	PASS
+film.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+film.explicit	balance.H	6.700601738714385e-15	1.0e-8	1.9952623149688828 s	PASS
+film.explicit	balance.He	0.0	1.0e-8	0.0 s	PASS
+film.explicit	balance.Ne	0.0	1.0e-8	0.0 s	PASS
+film.explicit	balance.Si	1.1102230246251565e-15	1.0e-8	0.5011872336272735 s	PASS
+film.explicit	equilibrium.chemical_potential	3.684328171070809e-16	1.0e-12	2 Z <=> D at 700 K	PASS
+film.explicit	equilibrium.final	3.093297531057793e-15	1.0e-12	H2 + 2 U <=> 2 Z at 700.0 K	PASS
+iso1100.explicit	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+iso1100.explicit	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+iso1100.explicit	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.forward	3.954615331995404e-15	1.0e-12	wall ptcombust.yaml/reactions[24] CO(S) + PT(S) => C(S) + O(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.net	3.981188359709174e-15	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	surface.reverse	4.761654952451184e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.explicit	concentration_mol_m3	3.2825964169092003e-12	1.0e-7	O2 at 0.08317637711026708 s	PASS
+iso1100.explicit	coverage	1.878408539823795e-11	1.0e-7	wall:PT(S) at 1.445439770745928e-10 s	PASS
+iso1100.explicit	temperature_K	0.0	1.0e-9	0.0 s	PASS
+iso1100.explicit	final_K	0.0	1.0e-9	1.0 s	PASS
+iso1100.explicit	sites.wall	7.899458864812914e-12	1.0e-8	0.7585775750291851 s	PASS
+iso1100.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+iso1100.explicit	balance.C	1.5131510974304295e-14	1.0e-8	1.0 s	PASS
+iso1100.explicit	balance.H	6.015834773419107e-14	1.0e-8	1.0 s	PASS
+iso1100.explicit	balance.O	3.5532374007272183e-14	1.0e-8	1.0 s	PASS
+iso1100.explicit	balance.Pt	7.899295996822297e-12	1.0e-8	0.7585775750291851 s	PASS
+iso1100.eliminate	gas.forward	6.6483689088849804e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 1100.0 K (positive)	PASS
+iso1100.eliminate	gas.net	6.129557671660748e-15	1.0e-12	gas gri30.yaml/reactions[74] C2H4 + H (+M) <=> C2H5 (+M) at 1100.0 K (positive)	PASS
+iso1100.eliminate	gas.reverse	1.3735550476061263e-14	1.0e-12	gas gri30.yaml/reactions[171] C2H + O2 <=> CO + HCO at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.Kc	4.398793590104107e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.forward	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.kf	3.509885842508253e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.kr	4.447739921292624e-15	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.net	1.9247779636535426e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	surface.reverse	1.3157204473878273e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 1100.0 K (positive)	PASS
+iso1100.eliminate	concentration_mol_m3	1.106448266341431e-12	1.0e-7	H2O at 0.15848931924611173 s	PASS
+iso1100.eliminate	coverage	1.6028844918025698e-11	1.0e-7	wall:PT(S) at 1.31825673855641e-10 s	PASS
+iso1100.eliminate	temperature_K	0.0	1.0e-9	0.0 s	PASS
+iso1100.eliminate	final_K	0.0	1.0e-9	1.0 s	PASS
+iso1100.eliminate	sites.wall	4.440892098500626e-16	2.0e-15	4.365158322401665e-12 s	PASS
+iso1100.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+iso1100.eliminate	balance.C	4.966831846527364e-15	1.0e-8	1.445439770745928e-7 s	PASS
+iso1100.eliminate	balance.H	2.713476337338753e-14	1.0e-8	0.3981071705534969 s	PASS
+iso1100.eliminate	balance.O	2.131942440436331e-14	1.0e-8	0.3981071705534969 s	PASS
+iso1100.eliminate	balance.Pt	3.204972612010507e-16	1.0e-8	4.365158322401665e-12 s	PASS
+iso900.explicit	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+iso900.explicit	gas.net	1.801952445468401e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+iso900.explicit	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+iso900.explicit	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.explicit	surface.forward	3.835762637020948e-15	1.0e-12	wall ptcombust.yaml/reactions[11] OH(S) => OH + PT(S) at 900.0 K (positive)	PASS
+iso900.explicit	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+iso900.explicit	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.explicit	surface.net	1.1170166470289127e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.explicit	surface.reverse	1.1564407639828743e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.explicit	concentration_mol_m3	7.1029848669468265e-12	1.0e-7	O2 at 0.6309573444801942 s	PASS
+iso900.explicit	coverage	8.072439938722198e-11	1.0e-7	wall:H(S) at 8.317637711026708e-10 s	PASS
+iso900.explicit	temperature_K	0.0	1.0e-9	0.0 s	PASS
+iso900.explicit	final_K	0.0	1.0e-9	1.0 s	PASS
+iso900.explicit	sites.wall	1.98463467881993e-12	1.0e-8	0.5754399373371566 s	PASS
+iso900.explicit	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+iso900.explicit	balance.C	1.7767187070453065e-14	1.0e-8	0.04365158322401665 s	PASS
+iso900.explicit	balance.H	3.8169559521380665e-14	1.0e-8	1.0 s	PASS
+iso900.explicit	balance.O	8.55057128517245e-15	1.0e-8	0.15848931924611173 s	PASS
+iso900.explicit	balance.Pt	1.9846792899875066e-12	1.0e-8	0.5754399373371566 s	PASS
+iso900.eliminate	gas.forward	9.491013651774547e-15	1.0e-12	gas gri30.yaml/reactions[83] CO + H2 (+M) <=> CH2O (+M) at 900.0 K (positive)	PASS
+iso900.eliminate	gas.net	1.801952445468401e-14	1.0e-12	gas gri30.yaml/reactions[1] 2 O + M <=> O2 + M at 900.0 K (initial)	PASS
+iso900.eliminate	gas.reverse	2.227384788350473e-14	1.0e-12	gas gri30.yaml/reactions[87] HO2 + OH <=> H2O + O2 at 900.0 K (positive)	PASS
+iso900.eliminate	surface.Kc	1.0563384145549568e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.eliminate	surface.forward	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+iso900.eliminate	surface.kf	3.5794661912577074e-15	1.0e-12	wall ptcombust.yaml/reactions[16] CO(S) => CO + PT(S) at 900.0 K (positive)	PASS
+iso900.eliminate	surface.kr	1.1424398790281644e-14	1.0e-12	wall ptcombust.yaml/reactions[14] 2 OH(S) <=> H2O(S) + O(S) at 900.0 K (positive)	PASS
+iso900.eliminate	surface.net	1.9626124523868777e-14	1.0e-12	wall ptcombust.yaml/reactions[19] CH4 + 2 PT(S) => CH3(S) + H(S) at 900.0 K (positive)	PASS
+iso900.eliminate	surface.reverse	1.6798650888065947e-14	1.0e-12	wall ptcombust.yaml/reactions[13] H(S) + OH(S) <=> H2O(S) + PT(S) at 900.0 K (positive)	PASS
+iso900.eliminate	concentration_mol_m3	7.702727344849336e-13	1.0e-7	O2 at 0.5248074602497733 s	PASS
+iso900.eliminate	coverage	3.0280764007351024e-11	1.0e-7	wall:H(S) at 3.3113112148259078e-9 s	PASS
+iso900.eliminate	temperature_K	0.0	1.0e-9	0.0 s	PASS
+iso900.eliminate	final_K	0.0	1.0e-9	1.0 s	PASS
+iso900.eliminate	sites.wall	2.220446049250313e-16	2.0e-15	1.202264434617413e-12 s	PASS
+iso900.eliminate	balance.Ar	0.0	1.0e-8	0.0 s	PASS
+iso900.eliminate	balance.C	1.6633111299998614e-14	1.0e-8	0.5248074602497733 s	PASS
+iso900.eliminate	balance.H	2.3241860500642682e-14	1.0e-8	1.0 s	PASS
+iso900.eliminate	balance.O	9.234616987986247e-15	1.0e-8	3.6307805477010174e-7 s	PASS
+iso900.eliminate	balance.Pt	3.204972612010507e-16	1.0e-8	1.0e-12 s	PASS
+ozone.explicit	gas.forward	2.005109030515022e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 300.0 K (initial)	PASS
+ozone.explicit	gas.net	2.005109030515022e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 300.0 K (initial)	PASS
+ozone.explicit	gas.reverse	0.0	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 300.0 K (positive)	PASS
+ozone.explicit	surface.Kc	2.29662268756348e-14	1.0e-12	dust ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 300.0 K (positive)	PASS
+ozone.explicit	surface.forward	6.119920886332515e-16	1.0e-12	dust ozone.yaml/carbon-reactions[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+ozone.explicit	surface.kf	2.2628429577286213e-16	1.0e-12	dust ozone.yaml/carbon-reactions[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+ozone.explicit	surface.kr	2.3202523064739907e-14	1.0e-12	dust ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 300.0 K (initial)	PASS
+ozone.explicit	surface.net	6.119920886332515e-16	1.0e-12	dust ozone.yaml/carbon-reactions[4] O3 + OX => 2 O2 + V at 300.0 K (positive)	PASS
+ozone.explicit	surface.reverse	2.251870848002073e-14	1.0e-12	dust ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 300.0 K (positive)	PASS
+ozone.explicit	concentration_mol_m3	1.7053025658242404e-13	4.062158169580156e-5	O2 at 8.912509381337477 s	PASS
+ozone.explicit	coverage	1.9410584251033924e-11	1.0e-6	dust:O3X at 8.912509381337477 s	PASS
+ozone.explicit	temperature_K	0.0	0.0003	0.0 s	PASS
+ozone.explicit	final_K	0.0	0.0003	10.0 s	PASS
+ozone.explicit	sites.dust	2.4424906541753444e-15	1.0e-8	0.354813389233576 s	PASS
+ozone.explicit	balance.C	2.5410988417629006e-15	1.0e-8	0.354813389233576 s	PASS
+ozone.explicit	balance.E	2.5410988417629006e-15	1.0e-8	0.354813389233576 s	PASS
+ozone.explicit	balance.O	1.7491492157869152e-15	1.0e-8	10.0 s	PASS
+renamed.explicit	gas.forward	3.8753449699393305e-16	1.0e-12	gas renamed.yaml/decay[1] 2 oxidant => 3 diatomic at 300.0 K (positive)	PASS
+renamed.explicit	gas.net	3.8753449699393305e-16	1.0e-12	gas renamed.yaml/decay[1] 2 oxidant => 3 diatomic at 300.0 K (positive)	PASS
+renamed.explicit	gas.reverse	0.0	1.0e-12	gas renamed.yaml/decay[1] 2 oxidant => 3 diatomic at 300.0 K (positive)	PASS
+renamed.explicit	surface.Kc	2.29662268756348e-14	1.0e-12	dust renamed.yaml/turnover[1] free + oxidant <=> bound at 300.0 K (positive)	PASS
+renamed.explicit	surface.forward	2.1833043531394976e-16	1.0e-12	dust renamed.yaml/turnover[3] bound => atom + diatomic at 300.0 K (positive)	PASS
+renamed.explicit	surface.kf	1.8627285027994457e-16	1.0e-12	dust renamed.yaml/turnover[4] atom + oxidant => 2 diatomic + free at 300.0 K (initial)	PASS
+renamed.explicit	surface.kr	2.3202523064739907e-14	1.0e-12	dust renamed.yaml/turnover[1] free + oxidant <=> bound at 300.0 K (initial)	PASS
+renamed.explicit	surface.net	2.1833043531394976e-16	1.0e-12	dust renamed.yaml/turnover[3] bound => atom + diatomic at 300.0 K (positive)	PASS
+renamed.explicit	surface.reverse	2.3235765949493088e-14	1.0e-12	dust renamed.yaml/turnover[1] free + oxidant <=> bound at 300.0 K (positive)	PASS
+renamed.explicit	concentration_mol_m3	1.4210854715202004e-13	4.062158169580156e-5	diatomic at 7.079457843841403 s	PASS
+renamed.explicit	coverage	2.1691759499731234e-11	1.0e-6	dust:bound at 8.912509381337477 s	PASS
+renamed.explicit	temperature_K	0.0	0.0003	0.0 s	PASS
+renamed.explicit	final_K	0.0	0.0003	10.0 s	PASS
+renamed.explicit	sites.dust	4.551914400963142e-15	1.0e-8	6.309573444801943 s	PASS
+renamed.explicit	balance.C	4.404571325722362e-15	1.0e-8	6.309573444801943 s	PASS
+renamed.explicit	balance.E	4.404571325722362e-15	1.0e-8	6.309573444801943 s	PASS
+renamed.explicit	balance.O	3.1484685884164472e-15	1.0e-8	7.079457843841403 s	PASS
+split.explicit	gas.forward	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+split.explicit	gas.net	5.134481795008773e-16	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+split.explicit	gas.reverse	0.0	1.0e-12	gas ozone.yaml/gas-reactions[1] 2 O3 => 3 O2 at 320.0 K (positive)	PASS
+split.explicit	surface.Kc	9.12559789718211e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+split.explicit	surface.forward	5.867226295123982e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+split.explicit	surface.kf	2.5244666184210657e-16	1.0e-12	coarse ozone.yaml/carbon-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+split.explicit	surface.kr	9.143811147084172e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+split.explicit	surface.net	9.473732107857168e-16	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (initial)	PASS
+split.explicit	surface.reverse	9.427262535181994e-15	1.0e-12	mineral ozone.yaml/oxide-reactions[1] O3 + V <=> O3X at 320.0 K (positive)	PASS
+split.explicit	concentration_mol_m3	2.4158453015843406e-13	4.3222445364703735e-5	O2 at 8.912509381337477 s	PASS
+split.explicit	coverage	2.573680157880176e-11	1.0e-6	coarse:O3X at 8.912509381337477 s	PASS
+split.explicit	temperature_K	0.0	0.00031999999999999997	0.0 s	PASS
+split.explicit	final_K	0.0	0.00031999999999999997	10.0 s	PASS
+split.explicit	sites.fine	9.992007221626409e-16	1.0e-8	6.309573444801943e-5 s	PASS
+split.explicit	sites.coarse	1.9984014443252818e-15	1.0e-8	7.943282347242821 s	PASS
+split.explicit	sites.mineral	1.9984014443252818e-15	1.0e-8	0.4466835921509635 s	PASS
+split.explicit	balance.C	1.2941710129652983e-15	1.0e-8	10.0 s	PASS
+split.explicit	balance.E	1.3240077537360557e-15	1.0e-8	0.4466835921509635 s	PASS
+split.explicit	balance.O	3.1233997330801156e-15	1.0e-8	8.912509381337477 s	PASS
+split.explicit	balance.Si	2.1458167997108943e-15	1.0e-8	0.7079457843841402 s	PASS
