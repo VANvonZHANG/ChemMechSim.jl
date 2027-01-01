@@ -2,9 +2,9 @@ using Test
 using ChemMechSim
 using ChemMechSim: SpeciesData, SpeciesID, ReactionData, Mechanism, ElementaryArrhenius,
                    LindemannFalloff, load_mechanism, validate, BatchReactor, ChemPhaseSystem,
-                   extract_system, simulate, lower_to_mtk, generate_jacobian, convenience_config,
+                   extract_system, simulate, convenience_config,
                    u_molar
-using ModelingToolkit: unknowns, getname, equations
+using ModelingToolkit: ModelingToolkit, unknowns, equations
 using OrdinaryDiffEq: ODEFunction, FBDF, ReturnCode
 using SparseArrays: nnz
 
@@ -61,98 +61,71 @@ end
     end
 end
 
-# —— Phase 5b Task 2: GRI30 scale characterization ————————————————————————————
-
-const _GRI30_YAML = joinpath(@__DIR__, "..", "examples", "mechanism", "gri30.yaml")
-
-@testset "Phase 5b: GRI30 load + validate + structure" begin
-    mech = load_mechanism(_GRI30_YAML)
-    @test length(mech.species) == 53
-    @test length(mech.reactions) == 325
-    counts = Dict{DataType,Int}()
-    for r in mech.reactions
-        counts[typeof(r.kinetics)] = get(counts, typeof(r.kinetics), 0) + 1
+let mech = load_mechanism(_GRI30_YAML)
+    @testset "Phase 5b: GRI30 load + validate + structure" begin
+        @test length(mech.species) == 53
+        @test length(mech.reactions) == 325
+        counts = Dict{DataType,Int}()
+        for r in mech.reactions
+            counts[typeof(r.kinetics)] = get(counts, typeof(r.kinetics), 0) + 1
+        end
+        @test counts[ElementaryArrhenius]  == 284
+        @test counts[ThirdBodyArrhenius]   == 12
+        @test counts[TroeFalloff]          == 26
+        @test counts[LindemannFalloff]     == 3
+        @test count(r -> r.meta.duplicate, mech.reactions) == 6
+        # T_range trimmed to [300,3000] to avoid the over-conservative low-end NASA warnings.
+        rep = validate(mech; config=convenience_config(:adiabatic_constV), T_range=(300.0, 3000.0))
+        @test isempty(rep.errors)
+        @info "GRI30 validate" n_errors=length(rep.errors) n_warnings=length(rep.warnings)
     end
-    @test counts[ElementaryArrhenius]  == 284
-    @test counts[ThirdBodyArrhenius]   == 12
-    @test counts[TroeFalloff]          == 26
-    @test counts[LindemannFalloff]     == 3
-    @test count(r -> r.meta.duplicate, mech.reactions) == 6
-    # validate under the adiabatic-constV config the ignition test uses (Task 3);
-    # T_range trimmed to [300,3000] to avoid the over-conservative low-end NASA warnings.
-    rep = validate(mech; config=convenience_config(:adiabatic_constV), T_range=(300.0, 3000.0))
-    @test isempty(rep.errors)
-    @info "GRI30 validate" n_errors=length(rep.errors) n_warnings=length(rep.warnings)
-end
 
-@testset "Phase 5b: GRI30 lowers + compiles + dense Jacobian builds" begin
-    mech = load_mechanism(_GRI30_YAML)
-    sys = lower_to_mtk(mech; config=convenience_config(:adiabatic_constV))
-    @test length(unknowns(sys)) == 55                 # 53 concentrations + T + P (P differential state, Task 4)
-    @test length(equations(sys)) == 55
-    # Dense Jacobian = the production path (sparse codegen is pathological — Task 4).
-    jac = ModelingToolkit.calculate_jacobian(sys; sparse=false)
-    @test size(jac) == (55, 55)
-    @test !isempty(string(generate_jacobian(sys; sparse=false)))
-end
-
-# —— Phase 5b Task 3: GRI30 CH4-air ignition end-to-end ———————————————————————
-# Stoichiometric CH4-air (CH4 + 2(O2 + 3.76 N2)) at T0=1500 K, P=1 atm, const-V adiabatic.
-# Probe (2026-07-07): FBDF solves in 1.34 s, T_end=2902.6 K, t_ignition=1.72 ms (3-solver agree).
-
-const _R5B    = 8.314
-const _P_STD  = 101325.0
-const _T0_5B  = 1500.0
-const _X_CH4_5B, _X_O2_5B, _X_N2_5B = 1.0/10.52, 2.0/10.52, 7.52/10.52
-
-@testset "Phase 5b: GRI30 CH4-air const-V ignition (FBDF, U conserved)" begin
-    mech = load_mechanism(_GRI30_YAML)
     reactor = BatchReactor(mech; mode=:adiabatic_constV)
     sys = extract_system(reactor)
-    c_tot = _P_STD / (_R5B * _T0_5B)                          # ≈ 8.122 mol/m³
-    X0 = Dict("CH4" => _X_CH4_5B, "O2" => _X_O2_5B, "N2" => _X_N2_5B)
-    u0 = Dict(sp.name => get(X0, sp.name, 0.0) * c_tot for sp in mech.species)
-    u0["T"] = _T0_5B
-    sol = simulate(reactor, (0.0, 5.0e-3); u0=u0, solver=FBDF(), reltol=1e-8, abstol=1e-12)
-    @test sol.retcode == ReturnCode.Success
-    # ignition: T rises well above T0 (probe T_end 2902.6 K; give margin for solver variance)
-    T_end = Float64(sol(5.0e-3; idxs=_var(sys, "T")))
-    @test T_end > 2500.0
-    # ignition delay (argmax |dT/dt|) in a sane window (probe 1.72 ms)
-    ts = range(0.0, 5.0e-3; length=2001)
-    Ts = [Float64(sol(t; idxs=_var(sys, "T"))) for t in ts]
-    dTdt = diff(Ts) ./ diff(ts)
-    t_ign = ts[argmax(abs.(dTdt)) + 1]
-    @test 0.5e-3 < t_ign < 5.0e-3
-    # adiabatic const-V invariant: U = Σ cᵢ·ūᵢ(T) conserved (relative drift).
-    # h2o2 (Phase 5a) hit 1e-6; GRI30 is stiffer/larger → 1e-4 headroom.
-    function U_at(t)
-        Tv = Float64(sol(t; idxs=_var(sys, "T")))
-        u = 0.0
-        for sp in mech.species
-            u += Float64(sol(t; idxs=_var(sys, sp.name))) * u_molar(sp.thermo, Tv)
-        end
-        return u
+    @testset "Phase 5b: GRI30 lowers + compiles + dense Jacobian builds" begin
+        @test length(unknowns(sys)) == 55  # 53 concentrations, T and P
+        @test length(equations(sys)) == 55
+        jac = ModelingToolkit.calculate_jacobian(sys; sparse=false)
+        @test size(jac) == (55, 55)
+        code = ChemMechSim._jacobian_code(sys, jac)
+        # Printing this expression creates a multi-gigabyte string.
+        @test code isa Expr && Meta.isexpr(code, :function, 2)
     end
-    U0 = U_at(0.0); U1 = U_at(5.0e-3)
-    @test abs(U1 - U0) / abs(U0) < 1.0e-4
-    @info "GRI30 CH4-air ignition" T_end=T_end t_ignition_ms=round(t_ign*1e3, digits=3) U_drift_rel=abs(U1-U0)/abs(U0)
-end
 
-# —— Phase 5b Task 4: Jacobian density + sparse-codegen known issue —————————————
+    @testset "Phase 5b: GRI30 CH4-air const-V ignition (FBDF, U conserved)" begin
+        T0 = 1500.0
+        c_tot = 101325.0 / (8.314 * T0)
+        X0 = Dict("CH4" => 1.0/10.52, "O2" => 2.0/10.52, "N2" => 7.52/10.52)
+        u0 = Dict(sp.name => get(X0, sp.name, 0.0) * c_tot for sp in mech.species)
+        u0["T"] = T0
+        sol = simulate(reactor, (0.0, 5.0e-3); u0=u0, solver=FBDF(), reltol=1e-8, abstol=1e-12)
+        @test sol.retcode == ReturnCode.Success
+        T_end = Float64(sol(5.0e-3; idxs=_var(sys, "T")))
+        @test T_end > 2500.0
+        ts = range(0.0, 5.0e-3; length=2001)
+        Ts = [Float64(sol(t; idxs=_var(sys, "T"))) for t in ts]
+        dTdt = diff(Ts) ./ diff(ts)
+        t_ign = ts[argmax(abs.(dTdt)) + 1]
+        @test 0.5e-3 < t_ign < 5.0e-3
+        # adiabatic const-V invariant: U = Σ cᵢ·ūᵢ(T) conserved (relative drift).
+        function U_at(t)
+            Tv = Float64(sol(t; idxs=_var(sys, "T")))
+            u = 0.0
+            for sp in mech.species
+                u += Float64(sol(t; idxs=_var(sys, sp.name))) * u_molar(sp.thermo, Tv)
+            end
+            return u
+        end
+        U0 = U_at(0.0); U1 = U_at(5.0e-3)
+        @test abs(U1 - U0) / abs(U0) < 1.0e-4
+        @info "GRI30 CH4-air ignition" T_end=T_end t_ignition_ms=round(t_ign*1e3, digits=3) U_drift_rel=abs(U1-U0)/abs(U0)
+    end
 
-@testset "Phase 5b: GRI30 Jacobian is dense (sparse codegen pathological — known issue)" begin
-    mech = load_mechanism(_GRI30_YAML)
-    sys = lower_to_mtk(mech; config=convenience_config(:adiabatic_constV))
-    jac_sp = ModelingToolkit.calculate_jacobian(sys; sparse=true)   # cheap: ~10 s, small object
-    n = length(unknowns(sys))
-    density = nnz(jac_sp) / n^2
-    @test density > 0.5                                             # probe: 87.8% — sparse not worthwhile
-    @info "GRI30 Jacobian density" n=n nnz=nnz(jac_sp) density_pct=round(density*100, digits=1)
-    # KNOWN ISSUE (do NOT invoke in tests): generate_jacobian(sys; sparse=true) produces a
-    # ~4.2 GB string (~57 s) at GRI30 scale — ModelingToolkit.build_function does not CSE the
-    # NASA7 ifelse(T<=Tmid, lo, hi) branches across the 54×54 Jacobian entries. Use the DENSE
-    # path (calculate_jacobian(sparse=false) / generate_jacobian(sparse=false)), characterized
-    # in Task 2. Investigation tracked in docs/superpowers/plans/2026-07-07-phase5b-gri30-scaling.md
-    # and .superpowers/sdd/progress.md. Remove this comment if a future MTK version fixes it.
+    @testset "Phase 5b: GRI30 Jacobian is dense (sparse codegen pathological — known issue)" begin
+        jac_sp = ModelingToolkit.calculate_jacobian(sys; sparse=true)
+        n = length(unknowns(sys))
+        density = nnz(jac_sp) / n^2
+        @test density > 0.5
+        @info "GRI30 Jacobian density" n=n nnz=nnz(jac_sp) density_pct=round(density*100, digits=1)
+    end
 end

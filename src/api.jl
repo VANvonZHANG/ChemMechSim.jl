@@ -272,6 +272,10 @@ generate_jacobian(r::BatchReactor; kwargs...) = generate_jacobian(extract_system
  `BatchReactor` via its system."
 function generate_jacobian(sys; sparse::Bool=false)
     jac = ModelingToolkit.calculate_jacobian(sys; sparse=sparse)
+    return _jacobian_code(sys, jac)
+end
+
+function _jacobian_code(sys, jac)
     return first(ModelingToolkit.build_function(jac,
                 ModelingToolkit.unknowns(sys), ModelingToolkit.parameters(sys),
                 [ModelingToolkit.t_nounits]))

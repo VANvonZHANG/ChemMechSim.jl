@@ -3,14 +3,17 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  schedule:
+    # PRs can restore the default branch cache. GitHub evicts idle caches after seven days.
+    - cron: '17 3 * * 1,4'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
 jobs:
   test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    name: ${{ github.event_name == 'schedule' && 'Warm cache for Julia' || 'Julia' }} ${{ matrix.version }} - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -25,12 +28,17 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: actions/setup-python@v6
+        if: github.event_name != 'schedule'
         with:
           python-version: '3.11'
       - run: python3 -m pip install cantera==3.2.0 scipy==1.17.1
+        if: github.event_name != 'schedule'
       - uses: julia-actions/julia-runtest@v1
+        with:
+          test_args: ${{ github.event_name == 'schedule' && '--warm-cache' || '' }}
 
   platinum:
+    if: github.event_name != 'schedule'
     name: Platinum kinetics vs Cantera
     runs-on: ubuntu-latest
     env:

@@ -13,10 +13,6 @@ using ForwardDiff: Dual, ForwardDiff
 # which supplies them — same import set as test_adjoint_sensitivity.jl).
 using SciMLSensitivity, Zygote
 using OrdinaryDiffEq
-# GRI30 fixture for the end-to-end testset below (mirrors test_gri30.jl:66; same-valued
-# toplevel const redefinition across included test files is fine on Julia 1.12; the 1.10
-# paper line still emits a harmless same-value redefinition warning in the test log).
-const _GRI30_YAML = joinpath(@__DIR__, "..", "examples", "mechanism", "gri30.yaml")
 
 @testset "param_vjp: θ-block plan" begin
     mech = ab_toy()
