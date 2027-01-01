@@ -47,5 +47,5 @@ if abspath(PROGRAM_FILE) == @__FILE__
         d = diagnostics(model, sol.u[end], sol.t[end]; temperature, instance_id=id, gas=A)
         println(id, " final coverages A* = ", d.coverages[As], ", B* = ", d.coverages[Bs])
     end
-    println("Final gas AB (mol/m³) = ", sol.u[end][state_index(extract_system(model), "AB")])
+    println("Final gas AB (mol/m³) = ", last(concentration(sol, :AB)))
 end

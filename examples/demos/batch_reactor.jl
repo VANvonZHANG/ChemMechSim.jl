@@ -19,8 +19,7 @@ println("equations:")
 for eq in equations(extract_system(reactor)); println("  ", eq); end
 
 sol = simulate(reactor, (0.0, 2.0); u0=Dict("A" => 1.0, "B" => 0.0))
-a_idx = findfirst(s -> String(getname(s)) == "A", unknowns(extract_system(reactor)))
-println("\nA(2.0) = ", round(sol.u[end][a_idx], digits=5),
+println("\nA(2.0) = ", round(last(concentration(sol,:A)), digits=5),
         "   (analytic exp(-4) = ", round(exp(-4.0), digits=5), ")")
 
 # The other convenience modes (:fixedT, :adiabatic_constV, :adiabatic_constP) are

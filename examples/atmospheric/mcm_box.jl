@@ -14,7 +14,7 @@
 # Mode is :kinetic (the MechanismConfig() zero point) — the only correct choice for an
 # atmospheric box model:
 #   * T is given by the scenario (298 K), never solved from an energy balance;
-#   * P is given (102858 Pa) and the state basis is concentration, so no EOS is needed;
+#   * P is given (102858 Pa) and the input uses concentration, so no EOS is needed;
 #   * MCM emits only forward rates (`=>`) and its thermo data is uniformly zero, so a
 #     reverse rate could not be formed anyway.
 # The convenience modes (:fixedT, :adiabatic_constV, :adiabatic_constP) would each inject
@@ -85,18 +85,13 @@ if abspath(PROGRAM_FILE) == @__FILE__
     @printf("  lowered in %.1f s  (peak %.2f GiB)\n", t_low, Sys.maxrss() / 2^30)
     sys = extract_system(r)
     ps = parameters(sys)
-    state_index = Dict(String(getname(u)) => i
-                       for (i, u) in enumerate(ModelingToolkit.unknowns(sys)))
-    length(state_index) == length(mech.species) ||
-        error("mcm_box: the state has $(length(state_index)) unknowns but the mechanism has " *
+    layout = state_layout(sys)
+    gas_rows = Dict(s.species=>s.index for s in layout.slots if s.kind === :gas)
+    length(gas_rows) == length(mech.species) ||
+        error("mcm_box: the state has $(length(gas_rows)) unknowns but the mechanism has " *
               "$(length(mech.species)) species — exports would be incomplete")
 
     # --- initial conditions --------------------------------------------------------------------
-    # X_INIT is mole fractions; the state basis is concentration [mol/m^3], so
-    # c = X·P/(R·T). EVERY species is listed explicitly — the 1836 not in X_INIT get
-    # exactly 0.0. Passing a partial u0 is NOT safe here: observed doing so, the unlisted
-    # species came back with arbitrary non-zero values and the integration blew up with
-    # NaN on the first solve.
     const C_AIR = P0 / (R_GAS * T0)
     @printf("T = %.1f K, P = %.0f Pa, c_air = %.3f mol/m^3\n", T0, P0, C_AIR)
     u0 = Dict(String(sp.name) => get(X_INIT, String(sp.name), 0.0) * C_AIR
@@ -235,7 +230,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
             cz = MODE == "diurnal" ? cos_zenith(t) : 1.0
             row = Any[t, cz, photolysis_J(jno2.l, jno2.m, jno2.n, cz)]
             for name in MONITOR
-                push!(row, sol.u[k][state_index[name]])
+                push!(row, sol.u[k][gas_rows[name]] / layout.volume)
             end
             println(io, join(row, ","))
         end
@@ -246,7 +241,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     open(OUT_STATE, "w") do io
         println(io, "species,concentration_mol_m3")
         for sp in mech.species
-            println(io, String(sp.name), ",", sol.u[end][state_index[String(sp.name)]])
+            println(io, String(sp.name), ",", sol.u[end][gas_rows[String(sp.name)]] / layout.volume)
         end
     end
     println("wrote ", OUT_STATE, "  (", length(mech.species), " species)")
@@ -267,10 +262,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     end
 
     # --- report + chemistry checks ------------------------------------------------------------
-    # Read the trajectory straight out of sol.u. The DE solution's `sol[i, j]` indexes
-    # (component, timestep) — the opposite order from the intuitive reading — so reading
-    # sol.u avoids the trap.
-    series(name) = [u[state_index[name]] for u in sol.u]
+    series(name) = concentration(sol, name)
     println("\nspecies        initial [mol/m^3]      final [mol/m^3]")
     for name in MONITOR
         v = series(name)

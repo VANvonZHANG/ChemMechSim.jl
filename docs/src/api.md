@@ -102,6 +102,15 @@ build_problem
 extract_system
 generate_function
 generate_jacobian
+state_layout
+solver_abstol
+amount
+concentration
+inventory
+volume
+mole_fraction
+mass_fraction
+coverage
 ChemPhaseSystem
 BatchReactor
 ```

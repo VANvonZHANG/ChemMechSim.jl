@@ -31,9 +31,8 @@ mech    = load_mechanism(joinpath(pkgdir(ChemMechSim), "examples", "mechanism", 
 reactor = BatchReactor(mech; mode=:adiabatic_constV)        # convenience preset → MTK ODESystem
 
 # Stoichiometric CH4-air at 1500 K, 1 atm (same setup as examples/validation/gri30_ignition.jl)
-R, T0, P0 = 8.314, 1500.0, 101325.0
-c_tot = P0 / (R * T0)
-u0 = Dict("CH4" => c_tot / 10.52, "O2" => 2c_tot / 10.52, "N2" => 7.52c_tot / 10.52, "T" => T0)
+u0 = initial_state(reactor; temperature=1500.0, pressure=101325.0,
+                   X=Dict("CH4"=>1, "O2"=>2, "N2"=>7.52))
 
 sol = simulate(reactor, (0.0, 5e-3); u0 = u0, solver = FBDF(), reltol = 1e-8, abstol = 1e-12)
 ```

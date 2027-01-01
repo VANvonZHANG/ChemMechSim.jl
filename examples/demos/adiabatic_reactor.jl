@@ -20,9 +20,9 @@ sol = simulate(reactor, (0.0, 10.0);
                solver=Rodas5P(), reltol=1e-8, abstol=1e-10)
 
 sys = extract_system(reactor)
-Tvar = unknowns(sys)[findfirst(s -> String(getname(s)) == "T", unknowns(sys))]
-Avar = unknowns(sys)[findfirst(s -> String(getname(s)) == "A", unknowns(sys))]
-Bvar = unknowns(sys)[findfirst(s -> String(getname(s)) == "B", unknowns(sys))]
+Tvar = sys.T
+Avar = sys.A
+Bvar = sys.B
 println("retcode          = ", sol.retcode)
 println("T  300 K  →  ", round(Float64(sol(10.0; idxs=Tvar)), digits=1), " K  (exothermic rise)")
 println("A  1.0    →  ", round(Float64(sol(10.0; idxs=Avar)), digits=4), " mol/m³")

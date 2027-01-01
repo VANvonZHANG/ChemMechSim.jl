@@ -93,11 +93,12 @@ end
 """Time in seconds to 50% remaining BaP, or missing if the exposure ended sooner."""
 function half_life(run)
     (; sol, stock, bap) = run
-    sol.u[end][bap] > stock / 2 && return missing
+    half = stock * state_layout(run.model).reference_volume / 2
+    sol.u[end][bap] > half && return missing
     lo, hi = first(sol.t), last(sol.t)
     for _ in 1:50
         mid = (lo + hi) / 2
-        if sol(mid; idxs=bap) > stock / 2
+        if sol(mid; idxs=bap) > half
             lo = mid
         else
             hi = mid
@@ -114,7 +115,8 @@ function sample(run, t)
     d = diagnostics(model, u, t; instance_id=:soot, gas=o3, temperature=T)
     du = similar(u)
     sol.prob.f(du, u, sol.prob.p, t)
-    return (; remaining=u[run.bap] / run.stock, oxidation=du[run.converted],
+    Vref = state_layout(model).reference_volume
+    return (; remaining=u[run.bap] / (run.stock * Vref), oxidation=du[run.converted] / Vref,
             uptake=d.net, d.gamma_net, theta_o3=get(d.coverages, steps.os, missing),
             theta_h2o=get(d.coverages, steps.ws, missing))
 end

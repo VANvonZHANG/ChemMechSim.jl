@@ -41,15 +41,16 @@ mech = Mechanism(species=[spA, spB], reactions=[
 r = BatchReactor(mech; mode=:kinetic, checks=false, name=:fitdemo)
 sys = extract_system(r)
 prob = build_problem(r, Dict("A" => 1.0, "B" => 0.0), (0.0, 3.0); jac=true)
+Vgas = state_layout(sys).volume
 iA = state_index(sys, "A")
-v_true = flat_params(prob)               # [k_2_A, k_1_A] = [0.3, 0.8] — parameters(sys) order
+v_true = flat_params(prob)
 
 # ---- synthetic experiment: truth + 2% relative noise at 12 points ----
 tsave = collect(0.25:0.25:3.0)
 sol = solve(remake(prob, p=flat_to_mtk(prob, v_true)), SOLVER;
             reltol=1e-10, abstol=1e-12, saveat=tsave)
 Random.seed!(20261011)
-data = [u[iA] for u in sol.u] .* (1 .+ 0.02 .* randn(length(tsave)))
+data = [u[iA] / Vgas for u in sol.u] .* (1 .+ 0.02 .* randn(length(tsave)))
 
 # ---- loss over θ = log k ----
 function loss(θ, _)
@@ -57,7 +58,7 @@ function loss(θ, _)
     s = solve(remake(prob, p=flat_to_mtk(prob, v)), SOLVER;
               reltol=1e-8, abstol=1e-10, saveat=tsave,     # saveat = data times ONLY:
               sensealg=InterpolatingAdjoint(), verbose=false)  # adjoint memory ~ saved points
-    y = [u[iA] for u in s.u]
+    y = [u[iA] / Vgas for u in s.u]
     return sum(abs2, (y .- data) ./ max.(abs.(data), 0.1))
 end
 

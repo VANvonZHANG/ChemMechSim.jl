@@ -8,7 +8,7 @@ using ModelingToolkit: equations, unknowns, getname
 using OrdinaryDiffEq: solve, Tsit5
 using CairoMakie
 
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 # -- Route 1: programmatic construction (plain Julia types, no DSL / no file) --
 mech_programmatic = Mechanism(
@@ -139,7 +139,7 @@ xm = [Float64(sol_main(t; idxs=xv)) for t in tm]
 ym = [Float64(sol_main(t; idxs=yv)) for t in tm]
 
 tg = range(0.0, 40.0; length=800)
-# 200 gray trajectories: concentric rings around the fixed point, densely
+# Gray trajectories: concentric rings around the fixed point, densely
 # packed near it and thinning outward, so the flow is seen converging onto one
 # closed orbit from everywhere in the phase plane
 gray_u0 = vcat(
@@ -151,6 +151,7 @@ gray_u0 = vcat(
 )
 gray_trajs = Tuple{Vector{Float64},Vector{Float64}}[]
 for (x0, y0) in gray_u0
+    (x0 < 0 || y0 < 0) && continue
     s = simulate(phase, (0.0, 40.0); u0=Dict("X"=>x0, "Y"=>y0), reltol=1e-8, abstol=1e-8)
     push!(gray_trajs, ([Float64(s(t; idxs=xv)) for t in tg], [Float64(s(t; idxs=yv)) for t in tg]))
 end

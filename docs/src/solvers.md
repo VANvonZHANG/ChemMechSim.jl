@@ -78,12 +78,12 @@ benchmarking those). Measured guidance:
   validation workflow does exactly this so the comparison isolates the model, not
   the integrator.
 
-## `u0` completeness (a real failure mode)
+## Complete gas inputs
 
-`build_problem` does not default omitted species to zero: partial `u0` makes MTK
-solve an underdetermined initialization system by **least squares**, handing
-unlisted species arbitrary values in ~[0, 1) — on one large mechanism this produced
-`NaN` on the first RHS call. Build the full dict:
+Supply every species in a direct concentration table. Missing keys raise an
+error. With `X` or `Y`, unlisted species have zero initial fraction.
+
+See [Migrating to mol](mol_state.md) for raw states and absolute tolerances.
 
 ```julia
 u0 = Dict(String(sp.name) => get(X_INIT, String(sp.name), 0.0) * c_air

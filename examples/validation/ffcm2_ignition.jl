@@ -14,7 +14,7 @@ using DelimitedFiles
 const YAML_PATH = joinpath(@__DIR__, "..", "mechanism", "FFCM2.yaml")
 const REF_CSV = joinpath(@__DIR__, "output", "ffcm2_ref_constV.csv")
 
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 const R, T0, P0 = 8.314, 1500.0, 101325.0
 const c_tot = P0 / (R * T0)

@@ -154,7 +154,7 @@ wall_end = diagnostics(closed, hot.u[end], hot.t[end]; instance_id=:wall, gas=H)
 
 Both `simulate` and `build_problem` take the initial temperature in kelvin via
 `temperature`. Leave `T` out of `u0` and `params`. The solver advances one temperature
-state alongside the gas concentrations and interface inventories. Diagnostics use
+state alongside gas, surface and finite inventory amounts in mol. Diagnostics use
 the temperature in the supplied state. Passing a second temperature raises an error.
 
 For a gas source ``S_i = dC_i/dt`` in mol/(m³ s), the internal energy per volume
@@ -217,8 +217,10 @@ An adsorbate with `sites=2` at coverage 0.6 starts with 0.3 times the site capac
 By default (`site_balance=:explicit`), vacancies occupy their original solver slots.
 
 Set `area_per_volume` in m⁻¹ and `site_density` in mol/m². Their product gives the fixed
-capacity in mol/m³. Use `state_index(model, :wall, Hs)` for the adsorbed concentration and
-`state_index(extract_system(model), "H")` for the gas concentration in a solution vector.
+capacity in mol/m³. Both `state_index(model, :wall, Hs)` and
+`state_index(extract_system(model), "H")` locate amounts in mol. Use
+`inventory` for a reference inventory, `concentration` for gas concentration
+or surface density, and `coverage` for a site fraction. See [the migration guide](mol_state.md).
 
 ### Eliminate redundant vacancy states
 
@@ -436,7 +438,7 @@ For a custom subtype of `InterfaceRate`, implement these methods in
 - `evaluate(law, view)` returns the complete progress rate in that basis. The library
   applies the area factor once to an area rate and applies the net stoichiometry to both.
 
-Use `view[ref]` for concentration per reference volume, `surface_density(view, ref)`
+Use `view[ref]` for gas concentration or local inventory per reference volume, `surface_density(view, ref)`
 for mol/m² and `coverage(view, ref)` for a fraction of sites. The view also supplies
 `temperature`, `area` and `site_density`. Use `rate_parameter(view, field, value, unit)`
 for a coefficient with a symbolic field name and a DynamicQuantities unit. The same law

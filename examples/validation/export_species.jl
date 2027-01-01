@@ -4,14 +4,13 @@
 using ChemMechSim
 using OrdinaryDiffEq: FBDF
 using LinearSolve: UMFPACKFactorization
-using ModelingToolkit: unknowns, getname
 
 const SP = ["CH4", "O2", "CO2", "OH", "H2O"]
 const R, T0, P0 = 8.314, 1500.0, 101325.0
 const c_tot = P0 / (R * T0)
 const X0 = Dict("CH4" => 1.0/10.52, "O2" => 2.0/10.52, "N2" => 7.52/10.52)
 
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 function export_mech(yaml, out_csv, label)
     println("Loading $label from $yaml ...")
@@ -27,22 +26,15 @@ function export_mech(yaml, out_csv, label)
     sol = simulate(reactor, (0.0, 5.0e-3); u0=u0, jac=true,
                     solver=FBDF(linsolve=UMFPACKFactorization()), reltol=1e-8, abstol=1e-12)
     println("  retcode=$(sol.retcode), exporting ...")
-    # jac=true builds the ODEFunction via the sharded path (ODEFunction{true,NoSpecialize}),
-    # which drops MTK symbolic solution indexing — so read by NUMERIC state index, not by
-    # `sol(t; idxs=<symbol>)` (that throws "Invalid symbol T(t) for getsym"). `sol(t)`
-    # returns the full interpolated state vector (one interp per t — fast even for Aramco's
-    # 581 states; the old symbolic form did ~Nspecies sol() calls per t); index into it.
-    unks = unknowns(sys)
-    idxof(name) = findfirst(s -> String(getname(s)) == name, unks)
-    T_i = idxof("T")
-    sp_i = Dict(sp.name => idxof(sp.name) for sp in mech.species if idxof(sp.name) !== nothing)
+    T_i = state_index(sys, "T")
+    sp_i = Dict(s.species => s.index for s in state_layout(sys).slots if s.kind === :gas)
     ts = range(0.0, 5.0e-3; length=2000)
     open(out_csv, "w") do f
         println(f, "time_s,T_K,X_CH4,X_O2,X_CO2,X_OH,X_H2O")
         for t in ts
             u = sol(t)
             Tv = Float64(u[T_i])
-            tot = sum(Float64(u[sp_i[sp.name]]) for sp in mech.species if haskey(sp_i, sp.name))
+            tot = sum(Float64(u[sp_i[sp.name]]) for sp in mech.species)
             xs = [haskey(sp_i, n) ? Float64(u[sp_i[n]]) / tot : 0.0 for n in SP]
             println(f, join([t, Tv, xs...], ","))
         end

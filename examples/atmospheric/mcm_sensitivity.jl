@@ -50,6 +50,7 @@ t = @elapsed mech = load_mechanism(SRC; rate_type_handlers = mcm_rate_handlers()
 t = @elapsed r = BatchReactor(mech; mode = :kinetic, checks = false, name = :mcmsens)
 @printf("lower  : %.0f s   (peak %.2f GiB; checks=false is REQUIRED for MCM)\n", t, Sys.maxrss() / 2^30)
 sys = extract_system(r); ps = parameters(sys)
+Vgas = state_layout(sys).volume
 iO3 = state_index(sys, "O3")
 C_AIR = P0 / (R_GAS * T0)
 u0 = Dict(String(sp.name) => get(X_INIT, String(sp.name), 0.0) * C_AIR for sp in mech.species)
@@ -70,10 +71,10 @@ function G(v)
     s = solve(remake(prob, p = flat_to_mtk(prob, v)), SOLVER;
               reltol = 1e-6, abstol = 1e-12, saveat = [TF],      # adjoint memory ~ saved points
               sensealg = SENSE, verbose = false)
-    return s.u[end][iO3]
+    return s.u[end][iO3] / Vgas
 end
 G0(v) = solve(remake(prob, p = flat_to_mtk(prob, v)), SOLVER;
-              reltol = 1e-6, abstol = 1e-12, saveat = [TF]).u[end][iO3]
+              reltol = 1e-6, abstol = 1e-12, saveat = [TF]).u[end][iO3] / Vgas
 
 println("forward: O3(", HOURS, " h) = ", G0(v0), " mol/m^3")
 

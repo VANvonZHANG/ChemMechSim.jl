@@ -12,8 +12,8 @@ sol = simulate(reactor, (0.0, 10.0); coverages=Dict(
     :coarse => Dict("V"=>0.6, "O3X"=>0.25, "OX"=>0.15),
     :mineral => Dict("V"=>0.7, "O3X"=>0.1, "OX"=>0.2)))
 @assert last(sol.t) == 10.0
-i = state_index(extract_system(reactor), "O3")
-println("Ozone (mol/m³): ", first(sol.u)[i], " -> ", last(sol.u)[i])
+ozone = concentration(sol, :O3)
+println("Ozone (mol/m³): ", first(ozone), " -> ", last(ozone))
 for id in (:fine, :coarse, :mineral)
     println(id, " site fractions: ", surface_coverages(reactor, id, last(sol.u)))
 end
