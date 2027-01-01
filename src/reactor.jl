@@ -31,7 +31,11 @@ end
     BatchReactor(mech; mode=nothing, energy=:isothermal, constraint=:none,
                  eos=:off, thermo_data=:none, reverse_rate=:irreversible,
                  state_basis=:concentration, checks=true, name=:batch,
-                 surfaces=nothing, site_balance=:explicit)
+                 surfaces=nothing, site_balance=:explicit, volume=nothing, reference_volume=nothing)
+
+Both volumes are in m³. The fixed reference volume defaults to 1 m³. Gas volume
+defaults to the reference volume at fixed volume. At constant pressure, `volume`
+specifies the initial size only. Solver species states always use mol.
 
 For a multiphase mechanism, set `surfaces` to a list of instance specifications.
 Each one gives a phase name, an optional unique id and either area per volume

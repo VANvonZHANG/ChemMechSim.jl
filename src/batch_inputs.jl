@@ -48,13 +48,13 @@ surface_rates(r::_CoupledBatch,id,u;kwargs...) = surface_rates(r.phase,Symbol(id
 surface_coverages(r::_CoupledBatch,id,u) = surface_coverages(r.phase,Symbol(id),u)
 diagnostics(r::_CoupledBatch,u,t;kwargs...) = diagnostics(r.phase,u,t;kwargs...)
 
-function _composition(raw,label)
+function _composition(raw,label,unit=u"1")
     values = Dict{String,Float64}()
     entries = raw isa AbstractString ? (split(kv, ':'; limit=2) for kv in split(raw,',')) : pairs(raw)
     for (k,v) in entries
         name = strip(String(k))
         haskey(values,name) && throw(ArgumentError("duplicate $label $name"))
-        x = v isa AbstractString ? parse(Float64,strip(v)) : Float64(v)
+        x = v isa AbstractString ? parse(Float64,strip(v)) : canonical(v, unit)
         isfinite(x) && x >= 0 || throw(ArgumentError("$label $name must be finite and nonnegative"))
         values[name] = x
     end
@@ -65,7 +65,7 @@ function _concentrations(m,T,P,X,Y,concentrations)
     state = m.gas_state
     if !isnothing(concentrations)
         any(!isnothing,(X,Y,P)) && throw(ArgumentError("concentrations conflict with X, Y or pressure"))
-        c = _composition(concentrations,"concentrations")
+        c = _composition(concentrations,"concentrations",ChemUnits.conc)
         keys(c) == Set(s.name for s in m.species) ||
             throw(ArgumentError("concentrations requires every gas species"))
         return c
@@ -82,7 +82,7 @@ function _concentrations(m,T,P,X,Y,concentrations)
     if isnothing(X)
         for s in m.species
             haskey(x,s.name) || continue
-            s.molecular_weight > 0 || throw(ArgumentError("Y requires molecular weight for $(s.name)"))
+            isfinite(s.molecular_weight) && s.molecular_weight > 0 || throw(ArgumentError("Y requires molecular weight for $(s.name)"))
             x[s.name] /= s.molecular_weight
         end
     end
@@ -125,7 +125,8 @@ function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing
         saved_pressure = u0.pressure
         u0 = u0.concentrations
     end
-    T = isnothing(temperature) ? Tg : temperature
+    T = isnothing(temperature) ? Tg : canonical(temperature, ChemUnits.temp)
+    isnothing(pressure) || (pressure = canonical(pressure, ChemUnits.press))
     missing = String[]
     isnothing(T) && push!(missing,"temperature")
     if !isnothing(u0)
@@ -159,11 +160,13 @@ function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing
     P = constP ? something(pressure, get(state,"P",nothing), P_STD) : nothing
     if !isnothing(amounts)
         !constP && !isnothing(pressure) && throw(ArgumentError("amounts conflict with pressure at fixed volume"))
-        gas = _composition(amounts, "amounts")
+        gas = _composition(amounts, "amounts", ChemUnits.mol)
         issubset(keys(gas), keys(layout.gas)) || throw(ArgumentError("unknown species in amounts"))
         gas = Dict(s.name=>get(gas,s.name,0.) for s in m.species)
         constP || (gas = Dict(k=>v/layout.volume for (k,v) in gas))
     else
+        constP && isnothing(layout.initial_volume) &&
+            throw(ArgumentError("constant-pressure concentrations or fractions require an initial volume"))
         gas = _concentrations(m,T,pressure,X,Y,concentrations)
         if constP
             if !isnothing(concentrations)
@@ -177,14 +180,18 @@ function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing
             throw(ArgumentError("constant pressure requires positive pressure and total moles"))
         gas = Dict("n_" * k => v for (k,v) in gas)
     end
+    all(isfinite, values(gas)) || throw(ArgumentError("nonfinite initial composition"))
     return (coupled ? initial_state(r.phase,gas;coverages=local_θ) : gas), T, P
 end
 
 """
-    initial_state(reactor; temperature, pressure, X, Y, concentrations, coverages)
+    initial_state(reactor; temperature, pressure, X, Y, concentrations, amounts, coverages)
 
-Resolve the gas and installed surface inventories in mol/m³. The returned dictionary
-also carries the resolved temperature in K for reuse as `u0` in this reactor.
+Specify one gas composition using amounts (mol), concentrations (mol/m³),
+X or mole_fractions, Y or mass_fractions. At fixed volume the dictionary uses
+gas concentrations and reference inventories (mol/m³). At constant pressure
+gas keys `n_A` denote mol. Pass the result as `u0` to reuse the resolved
+temperature and constant pressure.
 """
 function initial_state(r::BatchReactor;u0=nothing,kwargs...)
     isnothing(u0) || throw(ArgumentError("use concentrations and coverages to construct an initial state"))

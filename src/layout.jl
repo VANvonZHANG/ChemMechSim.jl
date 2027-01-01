@@ -17,7 +17,7 @@ struct _StateLayout
     volume::Union{Nothing,Float64}
     reference_volume::Float64
     normalized::Bool
-    initial_volume::Float64
+    initial_volume::Union{Nothing,Float64}
     slots::Vector{_SpeciesSlot}
     gas::Dict{String,_SpeciesSlot}
     vacancies::Vector{_SpeciesSlot}
@@ -27,9 +27,9 @@ function _geometry(config, volume, reference_volume)
     fixed = config.constraint !== :constant_pressure
     normalized = isnothing(volume) && isnothing(reference_volume)
     vg = Interfaces._positive(something(volume, reference_volume, 1.0), ChemUnits.vol, "volume")
-    ref = Interfaces._positive(something(reference_volume, vg), ChemUnits.vol, "reference_volume")
+    ref = Interfaces._positive(something(reference_volume, 1.0), ChemUnits.vol, "reference_volume")
     return (; volume=fixed ? vg : nothing, reference_volume=ref, normalized=fixed && normalized,
-            initial_volume=vg)
+            initial_volume=isnothing(volume) && !fixed ? nothing : vg)
 end
 
 """
@@ -38,7 +38,7 @@ end
 Return the dynamic species in actual MTK order. Each entry of `slots` gives
 `kind`, `phase`, `instance`, `species`, `index`, `variable` and `unit=:mol`.
 The fixed gas `volume` (nothing at constant pressure) and `reference_volume`
-are in m³. `normalized` marks a fixed box with no specified physical size.
+are in m³. Reference volume defaults to 1 m³. `normalized` marks a fixed box with no specified physical size.
 """
 function state_layout(sys::ModelingToolkit.AbstractSystem)
     layout = ModelingToolkit.getmetadata(sys, _StateLayout, nothing)
@@ -108,6 +108,8 @@ function solver_abstol(x, tol; basis=:legacy)
             end
         end
         for (key,v) in get(tol,:species,())
+            key isa Tuple && length(key) != 3 &&
+                throw(ArgumentError("a species key requires (phase, instance, name)"))
             s = key isa Tuple ? _select(layout,key[3];phase=key[1],instance=key[2]) : _select(layout,key)
             s.index > 0 || throw(ArgumentError("$key has no solver row"))
             values[s.index] = v
@@ -126,4 +128,10 @@ function solver_abstol(x, tol; basis=:legacy)
     end
     all(v -> isfinite(v) && v >= 0, values) || throw(ArgumentError("invalid absolute tolerance"))
     return values
+end
+
+function _tolerance_options(x, abstol, basis)
+    isnothing(abstol) && return (;)
+    tol = solver_abstol(x, abstol; basis)
+    return (; abstol=all(==(first(tol)), tol) ? first(tol) : tol)
 end

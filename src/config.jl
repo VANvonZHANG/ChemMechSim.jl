@@ -15,7 +15,9 @@ Per-layer configuration that travels with a `Mechanism` into the lowering:
 | `eos` | `:off` \\| `:ideal_gas` |
 | `thermo_data` | `:none` \\| `:nasa7` \\| `:nasa9` |
 | `reverse_rate` | `:irreversible` \\| `:explicit` \\| `:thermo_equilibrium` |
-| `state_basis` | `:concentration` \\| `:moles` \\| `:mass_fractions` \\| `:mole_fractions` |
+| `state_basis` | `:concentration` (legacy input convention) |
+
+Use `state_layout` for solver units. Dynamic species are stored in mol.
 
 The defaults form the `:kinetic` zero-point — a pure-kinetics bare ODE with no
 energy, constraint, or EOS layers. Convenience presets: `convenience_config` or

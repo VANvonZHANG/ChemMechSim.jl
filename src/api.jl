@@ -74,11 +74,9 @@ Jacobian). `jac_chunked` is a deprecated alias of `jac`; the chunk-size kwargs
 are retained for call-site compatibility. When P is a differential state
 (const-V P-ODE) and `u0` omits `"P"`, P0 is auto-filled as
 (Σ species c0)·R·T0 — the EOS initial pressure consistent with the supplied
-composition/T. T0 comes from `u0["T"]` when present (the `:adiabatic_constV`
-case, where T is a state); otherwise from the T PARAMETER default (the
-`:fixedT` case). Callers overriding T via `params=` should pass `u0["P"]`
-explicitly for a precise P0 — the auto-fill falls back to the T-param default,
-not the overridden value.
+composition/T. T0 comes from the temperature state in adiabatic mode,
+or the T parameter (including overrides) in isothermal mode. At constant pressure
+supply `n_A` in mol. An explicit initial volume must agree with the EOS.
 
 `param_vjp=true` (with `jac=true`'s `:reaction_sharded` path) attaches BOTH a state VJP
 (computing dλ = Jᵀλ over the analytic Jacobian — required for routing) and a
@@ -98,26 +96,41 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
                         jac_strategy::Symbol=:auto,
                         param_vjp::Bool=false,
                         chunk_size::Int=200, cse_chunk_size::Int=chunk_size,
-                        write_chunk_size::Int=500)
+                        write_chunk_size::Int=500, abstol=nothing, abstol_basis=:legacy)
     sys = phase.sys
+    options = _tolerance_options(sys, abstol, abstol_basis)
     layout = state_layout(sys)
     inputs = _u0_pairs(phase, u0)
-    if phase.config.energy === :adiabatic && !any(k -> String(k) == "T", keys(u0))
+    extras = @view inputs[(length(layout.slots)+1):end]
+    T0, P0 = 300.0, nothing
+    for (key,x) in Iterators.flatten((extras,params))
+        name = key isa Symbol ? key : getname(key)
+        if name === :T
+            T0 = canonical(x, ChemUnits.temp)
+            isfinite(T0) && T0 > 0 || throw(ArgumentError("invalid initial temperature"))
+        elseif name === :P
+            P0 = canonical(x, ChemUnits.press)
+            isfinite(P0) && P0 > 0 || throw(ArgumentError("invalid initial pressure"))
+        end
+    end
+    if phase.config.energy === :adiabatic && !any(p -> getname(first(p)) == :T, extras)
         throw(ArgumentError("missing initial T"))
     end
     if phase.config.constraint === :constant_volume && phase.config.eos === :ideal_gas
-        T0 = get(u0, "T", get(u0, :T, 300.0))
-        for (p,x) in params
-            (p isa Symbol ? p : getname(p)) === :T && (T0 = x)
-        end
         csum = sum(last(inputs[j]) for j in eachindex(layout.slots)) / layout.volume
-        P0 = phase.mech.gas_constant * csum * T0
-        if !haskey(u0,"P") && !haskey(u0,:P)
-            push!(inputs, sys.P => P0)
-        end
+        pressure = phase.mech.gas_constant * csum * T0
+        isfinite(pressure) && pressure > 0 ||
+            throw(ArgumentError("ideal-gas pressure requires a positive finite gas concentration"))
+        isnothing(P0) || isapprox(P0, pressure; rtol=1e-10) ||
+            throw(ArgumentError("initial pressure conflicts with gas concentrations and temperature"))
+        isnothing(P0) && push!(inputs, sys.P => pressure)
     elseif isnothing(layout.volume)
-        sum(last(inputs[j]) for j in eachindex(layout.slots)) > 0 ||
+        total = sum(last(inputs[j]) for j in eachindex(layout.slots))
+        isfinite(total) && total > 0 ||
             throw(ArgumentError("constant pressure requires positive total moles"))
+        V0 = total * phase.mech.gas_constant * T0 / something(P0, P_STD)
+        isnothing(layout.initial_volume) || isapprox(V0, layout.initial_volume; rtol=1e-10) ||
+            throw(ArgumentError("initial volume conflicts with gas amounts, temperature and pressure"))
     end
     pairs = [inputs; params]
     strategy = _normalize_jac_strategy(jac, jac_chunked, jac_strategy)
@@ -164,9 +177,9 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
             ODEFunction{true, NoSpecialize}(rhs_iip; sys, observed=prob_baseline.f.observed, jac=jac!, jac_prototype=J_proto) :
             ODEFunction{true, NoSpecialize}(rhs_iip; sys, observed=prob_baseline.f.observed, jac=jac!, jac_prototype=J_proto,
                                             vjp=_jac_vjp!(jac!, J_proto), vjp_p=vjpp)
-        return ODEProblem(ofn, prob_baseline.u0, tspan, prob_baseline.p)
+        return ODEProblem(ofn, prob_baseline.u0, tspan, prob_baseline.p; options...)
     else
-        return ODEProblem(sys, pairs, tspan)
+        return ODEProblem(sys, pairs, tspan; options...)
     end
 end
 
@@ -211,7 +224,8 @@ end
 Return the actual solver row for a physical gas species or a raw state name.
 Dynamic species use mol. For a local species use `state_index(model, id, ref)`.
 """
-function state_index(sys, name::AbstractString)
+function state_index(x, name::AbstractString)
+    sys = x isa ModelingToolkit.AbstractSystem ? x : extract_system(x)
     slot = get(state_layout(sys).gas, name, nothing)
     !isnothing(slot) && return slot.index
     idx = findfirst(u -> String(getname(u)) == name, ModelingToolkit.unknowns(sys))
@@ -249,8 +263,7 @@ function simulate(phase::ChemPhaseSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
                          param_vjp=param_vjp,
                          chunk_size=chunk_size, cse_chunk_size=cse_chunk_size,
                          write_chunk_size=write_chunk_size)
-    tol = solver_abstol(phase, abstol; basis=abstol_basis)
-    return solve(prob, solver; abstol=all(==(first(tol)), tol) ? first(tol) : tol, kwargs...)
+    return solve(prob, solver; _tolerance_options(phase, abstol, abstol_basis)..., kwargs...)
 end
 
 """Generate standalone RHS Julia code (an out-of-place function `Expr`) from an

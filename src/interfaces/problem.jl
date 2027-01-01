@@ -79,7 +79,8 @@ end
 
 function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
                        temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
-                       jac_strategy=:none, param_vjp=false, negative_tolerance=1e-18, abstol_basis=:legacy)
+                       jac_strategy=:none, param_vjp=false, abstol=nothing, abstol_basis=:legacy,
+                       negative_tolerance=something(abstol,1e-18))
     !jac && !jac_chunked && jac_strategy === :none && !param_vjp ||
         throw(ArgumentError("interfaces support only jac_strategy=:none without param_vjp"))
     sys = model.sys
@@ -142,11 +143,12 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
         end
         return false
     end
-    prob = ODEProblem(sys, inputs, tspan; isoutofdomain=invalid)
+    options = ChemMechSim._tolerance_options(sys, abstol, abstol_basis)
+    prob = ODEProblem(sys, inputs, tspan; isoutofdomain=invalid, options...)
     if adiabatic
         cv = capacity(prob.u0, prob.u0[iT])
         isfinite(cv) && cv > 0 ||
-            throw(ArgumentError("initial gas heat capacity per volume must be finite and positive"))
+            throw(ArgumentError("initial gas heat capacity must be finite and positive"))
     end
     return prob
 end
@@ -155,7 +157,6 @@ function simulate(model::InterfaceSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
                   temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
                   jac_strategy=:none, param_vjp=false, abstol=1e-18, abstol_basis=:legacy, kwargs...)
     prob = build_problem(model, u0, tspan; temperature, params, jac, jac_chunked,
-                         jac_strategy, param_vjp, negative_tolerance=abstol, abstol_basis)
-    tol = ChemMechSim.solver_abstol(model, abstol; basis=abstol_basis)
-    return solve(prob, solver; abstol=all(==(first(tol)), tol) ? first(tol) : tol, kwargs...)
+                         jac_strategy, param_vjp, abstol, abstol_basis)
+    return solve(prob, solver; kwargs...)
 end

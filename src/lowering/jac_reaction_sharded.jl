@@ -887,7 +887,6 @@ function build_reaction_sharded_jac(mech::Mechanism;
         return nothing
     end
 
-    # The reaction kernels differentiate concentration rates. Jₙ = D Jc D⁻¹.
     V = state_layout(sys).volume
     scale = ones(nstates)
     scale[species_state_idx] .= V

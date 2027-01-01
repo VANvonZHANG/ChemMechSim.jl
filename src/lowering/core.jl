@@ -39,6 +39,9 @@ function _gas_observations(mech, nvar, cvar, used)
         push!(obs, v ~ rhs)
         return v
     end
+    for sp in mech.species
+        observe(Symbol(sp.name), cvar[sp.id], ChemUnits.conc)
+    end
     total = observe(:n_total, sum(values(nvar)), ChemUnits.mol)
     has_mass = all(s -> isfinite(s.molecular_weight) && s.molecular_weight > 0, mech.species)
     if has_mass
@@ -47,7 +50,6 @@ function _gas_observations(mech, nvar, cvar, used)
     end
     for sp in mech.species
         n = nvar[sp.id]
-        observe(Symbol(sp.name), cvar[sp.id], ChemUnits.conc)
         observe(Symbol("X_", sp.name), n/total, u"1")
         has_mass && observe(Symbol("Y_", sp.name), n*sp.molecular_weight/weighted, u"1")
     end
@@ -61,8 +63,16 @@ function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volum
     adiabatic = config.energy === :adiabatic
     eos = config.eos === :ideal_gas
     t, D = ModelingToolkit.t, ModelingToolkit.D
-    nvar = Dict(s.id => _attach_unit(only(@species ($(Symbol("n_", s.name)))(t)), ChemUnits.mol)
-                for s in mech.species)
+    reserved = Set(Symbol(s.name) for s in mech.species)
+    nvar = Dict{SpeciesID,Num}()
+    for sp in mech.species
+        name = Symbol("n_", sp.name)
+        while name in reserved
+            name = Symbol("raw_", name)
+        end
+        push!(reserved, name)
+        nvar[sp.id] = _attach_unit(only(@species ($(name))(t)), ChemUnits.mol)
+    end
     length(nvar) == length(mech.species) && allunique(s.name for s in mech.species) ||
         throw(ArgumentError("gas species need unique ids and names"))
     need_T = eos || (interfaces === nothing ? _needs_T(mech) : Interfaces._needs_temperature(mech, interfaces))

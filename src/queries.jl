@@ -1,5 +1,9 @@
-using SciMLBase: AbstractODESolution
-state_layout(sol::AbstractODESolution) = state_layout(sol.prob.f.sys)
+using SciMLBase: AbstractODESolution, get_saved_subsystem
+function state_layout(sol::AbstractODESolution)
+    isnothing(get_saved_subsystem(sol)) ||
+        throw(ArgumentError("physical queries require complete solver states, omit save_idxs"))
+    return state_layout(sol.prob.f.sys)
+end
 
 function _select(layout, name; phase=nothing, instance=nothing, kind=nothing)
     matches = [s for s in Iterators.flatten((layout.slots, layout.vacancies))

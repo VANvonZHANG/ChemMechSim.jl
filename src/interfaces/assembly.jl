@@ -67,7 +67,8 @@ end
 """
     couple(air, instances; energy=:isothermal, site_balance=:explicit, ...)
 
-Keep the original state layout with `:explicit`. For fixed site pools, `:eliminate`
+Integrate gas and local species in mol. The fixed gas volume defaults to the
+reference volume (1 m³). For fixed site pools, `:eliminate`
 derives vacancy from the weighted adsorbate inventories in each instance.
 Use `energy=:adiabatic` for a closed, constant-volume gas with thermo data.
 The gas and all interfaces share one temperature. Only the gas stores energy.
