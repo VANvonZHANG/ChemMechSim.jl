@@ -45,10 +45,10 @@ function compare(c, dir, label, T0, ar)
     last_gas = 2 + length(c.gases)
     for (u, row) in zip(sol.u, reference)
         free = vacancy_concentration(c.model, :wall, u)
-        θ = [free; u[c.ads]] ./ c.cap
+        θ = [free; u[c.ads] ./ state_layout(c.model).reference_volume] ./ c.cap
         drift = max(drift, abs(sum(θ)-1))
         temp = max(temp, abs(temperature(u)-row[2]))
-        gas = max(gas, maximum(abs, u[c.ig] .- row[3:last_gas]))
+        gas = max(gas, maximum(abs, u[c.ig] ./ state_layout(c.model).volume .- row[3:last_gas]))
         surface = max(surface, maximum(abs, θ .- row[last_gas+1:end]))
     end
     T_end = temperature(last(sol.u))

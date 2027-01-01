@@ -145,9 +145,9 @@ end
                        kinetics=ElementaryArrhenius(1.0,0.0,0.0), reverse_policy=ThermoReverse())
     mech = Mechanism(species=[A,B,C], reactions=[rxn])
     phase = ChemPhaseSystem(mech); sys = extract_system(phase)
-    Av = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bv = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
-    Cv = unknowns(sys)[findfirst(s -> String(getname(s))=="C", unknowns(sys))]
+    Av = sys.A
+    Bv = sys.B
+    Cv = sys.C
     Tp = parameters(sys)[findfirst(p -> String(getname(p))=="T", parameters(sys))]
     Tv = 1000.0
     sol = simulate(phase, (0.0,200.0); u0=Dict("A"=>1.0,"B"=>1.0,"C"=>0.0),
@@ -170,8 +170,8 @@ end
                        kinetics=ElementaryArrhenius(1.0,0.0,0.0), reverse_policy=ThermoReverse())
     mech = Mechanism(species=[spA,spB], reactions=[rxn])
     phase = ChemPhaseSystem(mech); sys = extract_system(phase)
-    Avar = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bvar = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
+    Avar = sys.A
+    Bvar = sys.B
     Tp   = parameters(sys)[findfirst(p -> String(getname(p))=="T", parameters(sys))]
     eq_ratio(Tv) = let sol = simulate(phase, (0.0,400.0); u0=Dict("A"=>1.0,"B"=>0.0),
                                         params=[Tp=>Tv], reltol=1e-10, abstol=1e-12)
@@ -189,8 +189,8 @@ end
                        reverse_policy=ExplicitReverse(ElementaryArrhenius(0.5,0.0,0.0)))
     mech = Mechanism(species=[a,b], reactions=[rxn])
     phase = ChemPhaseSystem(mech); sys = extract_system(phase)
-    Avar = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bvar = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
+    Avar = sys.A
+    Bvar = sys.B
     sol = simulate(phase, (0.0,50.0); u0=Dict("A"=>1.0,"B"=>0.0), reltol=1e-10, abstol=1e-12)
     @test sol(50.0; idxs=Bvar) / sol(50.0; idxs=Avar) ≈ 4.0  rtol=1e-3
     @test sol(50.0; idxs=Avar) + sol(50.0; idxs=Bvar) ≈ 1.0  atol=1e-6   # mass conserved
@@ -210,14 +210,12 @@ end
     # Task 3: P is a DIFFERENTIAL STATE (D(P)=R·T·Σ物种RHS at fixed T), not observed.
     @test :P in [getname(u) for u in unknowns(sys)]               # P a state (Task 3)
     @test !(:P in [getname(o.lhs) for o in observed(sys)])        # not observed
-    Av = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bv = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
-    Cv = unknowns(sys)[findfirst(s -> String(getname(s))=="C", unknowns(sys))]
+    Av = sys.A
+    Bv = sys.B
+    Cv = sys.C
     Pv = unknowns(sys)[findfirst(s -> String(getname(s))=="P", unknowns(sys))]
     Tp = parameters(sys)[findfirst(p -> String(getname(p))=="T", parameters(sys))]
     Tv = 1000.0
-    # Caller overrides T via params=[Tp=>Tv]; supplies u0["P"] consistent with T=Tv so that
-    # build_problem's P0 auto-fill (which uses the T-param DEFAULT) does not need to run.
     sol = simulate(phase, (0.0,200.0); u0=Dict("A"=>1.0,"B"=>1.0,"C"=>0.0,"P"=>2.0*8.314*Tv),
                    params=[Tp=>Tv], solver=Rodas5P(), reltol=1e-9, abstol=1e-12)
     Ca, Cb, Cc = sol(200.0; idxs=Av), sol(200.0; idxs=Bv), sol(200.0; idxs=Cv)
@@ -272,9 +270,9 @@ _zero_nasa7() = NASA7((0.0,0,0,0,0,0.0,0.0),(0.0,0,0,0,0,0.0,0.0),200.0,1000.0,3
     @test length(unknowns(sys)) == 5
     # integrate to equilibrium and check K_c is satisfied:
     # at equilibrium  kf_eff·[A][B] = kr·[C]  →  [C]/([A][B]) = kf_eff/kr = K_c = RT/P°
-    Av = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bv = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
-    Cv = unknowns(sys)[findfirst(s -> String(getname(s))=="C", unknowns(sys))]
+    Av = sys.A
+    Bv = sys.B
+    Cv = sys.C
     Tp = parameters(sys)[findfirst(p -> String(getname(p))=="T", parameters(sys))]
     Tv = 1000.0
     sol = simulate(phase, (0.0,500.0); u0=Dict("A"=>1.0,"B"=>1.0,"C"=>0.0,"M"=>2.0),

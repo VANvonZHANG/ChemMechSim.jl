@@ -119,8 +119,10 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
     if phase.config.constraint === :constant_volume && phase.config.eos === :ideal_gas
         csum = sum(last(inputs[j]) for j in eachindex(layout.slots)) / layout.volume
         pressure = phase.mech.gas_constant * csum * T0
-        isfinite(pressure) && pressure > 0 ||
-            throw(ArgumentError("ideal-gas pressure requires a positive finite gas concentration"))
+        isfinite(pressure) || throw(ArgumentError("nonfinite ideal-gas pressure"))
+        if iszero(pressure) && (_needs_P(phase.mech) || phase.config.energy === :adiabatic)
+            throw(ArgumentError("pressure-dependent or adiabatic kinetics require a nonempty gas"))
+        end
         isnothing(P0) || isapprox(P0, pressure; rtol=1e-10) ||
             throw(ArgumentError("initial pressure conflicts with gas concentrations and temperature"))
         isnothing(P0) && push!(inputs, sys.P => pressure)

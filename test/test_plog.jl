@@ -58,7 +58,8 @@ end
     )
     phase = ChemPhaseSystem(mech; config=convenience_config(:fixedT), checks=false)
     sys = ChemMechSim.extract_system(phase)
-    prob = build_problem(phase, Dict("A"=>1.0, "B"=>0.0, "P"=>101325.0), (0.0, 0.1))
+    prob = build_problem(phase, Dict("A"=>1.0, "B"=>0.0), (0.0, 0.1))
+    prob.u0[state_index(sys,"P")] = 101325.0
 
     jac!, J_proto = ChemMechSim.build_reaction_sharded_jac(
         mech; config=phase.config, checks=false, sys=sys)
@@ -78,13 +79,13 @@ end
     phase = ChemMechSim.ChemPhaseSystem(mech; config=convenience_config(:fixedT))
     sys = ChemMechSim.extract_system(phase)
     unk_names = Set(String(ModelingToolkit.getname(u)) for u in unknowns(sys))
-    @test "A" in unk_names && "B" in unk_names   # species present (P count differs by config)
+    @test "n_A" in unk_names && "n_B" in unk_names   # species present (P count differs by config)
     # RHS references plog_kf call node (opaque), NOT inlined ifelse.
     # Look up the species-B equation by name (Task 3: P is now also a state under :fixedT
     # const-V, so equation ordering is [P, B, A] — positional indexing would hit D(P)~...).
     eqs = equations(sys)
     b_eq = first(eq for eq in eqs if operation(eq.lhs) isa Differential &&
-                                     getname(arguments(eq.lhs)[1]) === :B)
+                                     isequal(arguments(eq.lhs)[1], state_layout(sys).gas["B"].variable))
     rhs_str = string(b_eq.rhs)
     @test occursin("plog_kf", rhs_str)
     @test !occursin("ifelse", rhs_str)          # no inlined interpolation tree
@@ -101,7 +102,7 @@ end
             sub[v] = T_sample
         elseif n === :P
             sub[v] = P_sample
-        elseif n === :A
+        elseif n === :n_A
             sub[v] = cA_sample
         else
             sub[v] = getdefault(v)

@@ -82,7 +82,7 @@ end
     sol = simulate(phase, (0.0, 0.01); u0=Dict("A" => 3.0, "B" => 0.0),
                    params=[Tparam => 500.0], reltol=1e-10, abstol=1e-10)
     k500 = 2.0 * 500.0^1.0 * exp(-8314.0 / (8.314 * 500.0))   # = 1000*exp(-2) ≈ 135.335
-    a_idx = findfirst(s -> String(ModelingToolkit.getname(s)) == "A", ModelingToolkit.unknowns(sys))
+    a_idx = state_index(sys, "A")
     @test sol.u[end][a_idx] ≈ 3 * exp(-k500 * 0.01) atol=1e-4
     @test all(isfinite, sol.u[end])
 end
@@ -113,14 +113,11 @@ end
     # the :adiabatic_constV contract (P differential) — const-V ⇒ P differential for both energies.
     @test :P in [getname(u) for u in unknowns(sys)]                          # P a state
     @test !(:P in [getname(o.lhs) for o in observed(sys)])                  # not observed
-    Av = unknowns(sys)[findfirst(s -> String(getname(s))=="A", unknowns(sys))]
-    Bv = unknowns(sys)[findfirst(s -> String(getname(s))=="B", unknowns(sys))]
+    Av = sys.A
+    Bv = sys.B
     Pv = unknowns(sys)[findfirst(s -> String(getname(s))=="P", unknowns(sys))]
     Tp  = parameters(sys)[findfirst(p -> String(getname(p))=="T", parameters(sys))]  # T retained
     Tv = 1000.0
-    # Caller overrides T via params=[Tp=>Tv] AND supplies u0["P"] consistent with T=Tv (the
-    # build_problem P0 auto-fill uses the T-param DEFAULT, not the overridden value — so a
-    # caller who overrides T must supply P0 explicitly; see build_problem docstring).
     sol = simulate(phase, (0.0,5.0); u0=Dict("A"=>1.0,"B"=>0.0,"P"=>1.0*8.314*Tv),
                    params=[Tp=>Tv], reltol=1e-9, abstol=1e-12)
     csum = sol(2.0; idxs=Av) + sol(2.0; idxs=Bv)

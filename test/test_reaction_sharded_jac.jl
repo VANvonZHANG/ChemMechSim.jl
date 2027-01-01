@@ -17,7 +17,7 @@ end
 _stored_pattern(J) = Set(zip(findnz(J)[1], findnz(J)[2]))
 
 function _expected_pattern(sys, row_col_groups)
-    state_idx = ChemMechSim._state_name_index(sys)
+    state_idx = _state_index(sys)
     return Set((state_idx[row_name], state_idx[col_name])
                for (row_names, col_names) in row_col_groups
                for row_name in row_names
@@ -88,7 +88,7 @@ end
     @test Matrix(J_sharded) ≈ Matrix(J_full)
 
     # and the analytic anchors: rate = [A] (k=1), so the A-column is the whole story
-    idx = ChemMechSim._state_name_index(sys)
+    idx = _state_index(sys)
     @test J_sharded[idx["A"], idx["A"]] ≈ -1.0            # d[A]/dt = -rate
     @test J_sharded[idx["B"], idx["A"]] ≈ +1.0            # d[B]/dt = +rate
     @test J_sharded[idx["C"], idx["A"]] ≈ -1.0            # d[C]/dt = -rate (negative stoich)
@@ -484,7 +484,8 @@ end
     config = convenience_config(:adiabatic_constV)
     phase = ChemPhaseSystem(mech; config=config, checks=false)
     sys = extract_system(phase)
-    prob = build_problem(phase, Dict("A"=>1.0, "B"=>0.5, "T"=>1000.0, "P"=>101325.0), (0.0, 0.1))
+    prob = build_problem(phase, Dict("A"=>1.0, "B"=>0.5, "T"=>1000.0), (0.0, 0.1))
+    prob.u0[state_index(sys,"P")] = 101325.0
 
     jac_sharded!, J_proto = ChemMechSim.build_reaction_sharded_jac(mech; config=config, checks=false)
     J_sharded = copy(J_proto)
@@ -513,7 +514,8 @@ end
     phase = ChemPhaseSystem(mech; config=config, checks=false)
     sys = extract_system(phase)
     prob = build_problem(
-        phase, Dict("A" => 2.0, "B" => 0.0, "P" => 202650.0), (0.0, 0.1))
+        phase, Dict("A" => 2.0, "B" => 0.0), (0.0, 0.1))
+    prob.u0[state_index(sys,"P")] = 202650.0
 
     jac_sharded!, J_proto = ChemMechSim.build_reaction_sharded_jac(
         mech; config=config, checks=false)
@@ -706,7 +708,7 @@ end
     J = copy(prob.f.jac_prototype); prob.f.jac(J, u, p, 0.0)
     @test all(isfinite, nonzeros(J))
     @test maximum(abs, nonzeros(J)) < 1e16   # misalignment produced 1e40+ entries
-    nm2i = ChemMechSim._state_name_index(extract_system(reactor))
+    nm2i = _state_index(extract_system(reactor))
     T_idx = nm2i["T"]; P_idx = nm2i["P"]
     Ja = Matrix(J)
     # forward-FD the CH4 and T columns (active, well-conditioned) and check the T and P rows.
@@ -762,7 +764,7 @@ end
     J_full = _full_sparse_jacobian(sys, prob.u0, prob.p, 0.0)
 
     # Spot-check the previously-broken entries: J[CH, HCNN] (product col) and J[CH, T].
-    nm2i = ChemMechSim._state_name_index(sys)
+    nm2i = _state_index(sys)
     As = Matrix(J_sharded); Af = Matrix(J_full)
     @test As[nm2i["CH"], nm2i["HCNN"]] ≈ Af[nm2i["CH"], nm2i["HCNN"]] rtol=1e-8 atol=1e-8
     @test As[nm2i["CH"], nm2i["T"]]    ≈ Af[nm2i["CH"], nm2i["T"]]    rtol=1e-8 atol=1e-8
@@ -805,7 +807,7 @@ end
     J_full = _full_sparse_jacobian(sys, prob.u0, prob.p, 0.0)
 
     # C is the product — its d(reverse rate)/d(c_C) column was missing before the fix.
-    nm2i = ChemMechSim._state_name_index(sys)
+    nm2i = _state_index(sys)
     As = Matrix(J_sharded); Af = Matrix(J_full)
     # rtol guards STRUCTURE (missing/mis-scaled terms are O(1) differences), not float
     # fidelity: the two paths are algebraically identical but different symbolic

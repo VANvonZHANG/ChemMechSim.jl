@@ -103,7 +103,7 @@ function probe_rates(c, case, T, state)
     p = build_problem(reactor, (0.,1.); params...)
     temperature = isnothing(c.iT) ? T : nothing
     values = Dict{String,Any}(String(w.id)=>surface_rates(reactor, w.id, p.u0; temperature) for w in walls)
-    values["gas"] = gas_rates(mech, p.u0[ig], T)
+    values["gas"] = gas_rates(mech, p.u0[ig] ./ state_layout(reactor).volume, T)
     return values
 end
 
@@ -152,7 +152,7 @@ function check_rates(label, case, c)
 end
 
 function physical_state(c, u)
-    return [u[c.ig]; reduce(vcat, [surface_coverages(c.reactor,w.id,u) for w in c.walls])]
+    return [u[c.ig] ./ state_layout(c.reactor).volume; reduce(vcat, [surface_coverages(c.reactor,w.id,u) for w in c.walls])]
 end
 
 function check_balances(label, c, values, times)
