@@ -25,6 +25,14 @@ const c0 = Dict("A"=>2.0,"B"=>0.0)
     p0 = build_problem(box,c0,span;params=[extract_system(box).T=>297.0],abstol=1e-9)
     @test p0.u0[state_index(box,"P")] ≈ 2*297.0*m.gas_constant
     @test p0.kwargs[:abstol] == solver_abstol(box,1e-9)
+    R = extract_system(box).R_gas
+    @test_throws ArgumentError build_problem(box,c0,span;params=[R=>2*m.gas_constant])
+    for jac in (false,true)
+        p = build_problem(box,c0,span;jac,params=[R=>m.gas_constant])
+        @test OrdinaryDiffEq.init(p,Tsit5()).opts.abstol == solver_abstol(box,1e-6)
+        @test OrdinaryDiffEq.init(p,Tsit5();abstol=1e-20).opts.abstol == 1e-20
+        @test solve(p,Tsit5()).u == simulate(box,span;u0=c0,jac).u
+    end
     for V in (0.001,0.002,1.)
         r = BatchReactor(m; volume=V, mode=:fixedT)
         layout = state_layout(r)
@@ -109,6 +117,12 @@ end
     r = BatchReactor(mechanism(product=2); volume=.002, constraint=:constant_pressure,eos=:ideal_gas)
     init = initial_state(r;temperature=298.15, pressure=2R_GAS*298.15, mole_fractions=Dict(:A=>1.))
     @test init["n_A"] ≈ .004
+    sys = extract_system(r)
+    raw = Dict("n_A"=>.004,"n_B"=>0.)
+    @test_throws ArgumentError build_problem(r,raw,span;params=[sys.P=>600R_GAS,sys.R_gas=>2R_GAS])
+    @test_throws ArgumentError build_problem(r,init,span;params=[sys.R_gas=>2R_GAS])
+    valid = build_problem(r,raw,span;params=[sys.P=>600R_GAS,sys.R_gas=>R_GAS])
+    @test first(volume(solve(valid,Tsit5()))) ≈ .002
     s = simulate(r,span;u0=init,saveat=grid,reltol=1e-10,abstol=1e-15)
     @test amount(s,:A) ≈ 0.004 .* exp.(-0.02 .* grid) rtol=1e-6
     @test volume(s) ≈ (amount(s,:A) .+ amount(s,:B)) ./ 2
@@ -133,6 +147,10 @@ end
     model = couple(air,walls;volume=V,reference_volume=ref)
     init = initial_state(model,c0;inventories=Dict(:left=>Dict(y=>0.2)))
     p = build_problem(model,init,span;negative_tolerance=1e-8)
+    @test OrdinaryDiffEq.init(p,Tsit5()).opts.abstol == solver_abstol(model,1e-18)
+    @test OrdinaryDiffEq.init(p,Tsit5();abstol=1e-20).opts.abstol == 1e-20
+    override = build_problem(model,init,span;abstol=1e-9)
+    @test OrdinaryDiffEq.init(override,Tsit5()).opts.abstol == solver_abstol(model,1e-9)
     ia,iy = state_index(model.sys,"A"),state_index(model,:left,y)
     @test p.u0[ia] ≈ V*2
     @test p.u0[iy] ≈ ref*0.2

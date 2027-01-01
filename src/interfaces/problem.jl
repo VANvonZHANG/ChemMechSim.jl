@@ -79,7 +79,7 @@ end
 
 function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
                        temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
-                       jac_strategy=:none, param_vjp=false, abstol=nothing, abstol_basis=:legacy,
+                       jac_strategy=:none, param_vjp=false, abstol=1e-18, abstol_basis=:legacy,
                        negative_tolerance=something(abstol,1e-18))
     !jac && !jac_chunked && jac_strategy === :none && !param_vjp ||
         throw(ArgumentError("interfaces support only jac_strategy=:none without param_vjp"))
@@ -103,6 +103,7 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
         end
         haskey(ps, name) && !startswith(String(name), "ifc_") ||
             throw(ArgumentError("expected a gas parameter, got $name"))
+        name === :R_gas && ChemMechSim._check_gas_constant(model.air.mech, value)
         if name === :T
             temperature === nothing || throw(ArgumentError("duplicate temperature"))
             temperature = value

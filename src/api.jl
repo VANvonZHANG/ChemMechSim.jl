@@ -40,6 +40,11 @@ function _u0_pairs(phase, u0::AbstractDict)
     return inputs
 end
 
+function _check_gas_constant(mech, value)
+    canonical(value, u"J/(mol*K)") == mech.gas_constant ||
+        throw(ArgumentError("R_gas conflicts with the mechanism gas constant. Set it on the mechanism."))
+end
+
 function _normalize_jac_strategy(jac::Bool, jac_chunked::Bool, jac_strategy::Symbol)
     # `jac_chunked` is kept as a deprecated no-op alias for `jac` (formerly selected the
     # shared-CSE Jacobian; that path was removed — see build_problem). It only contributes to
@@ -77,6 +82,11 @@ are retained for call-site compatibility. When P is a differential state
 composition/T. T0 comes from the temperature state in adiabatic mode,
 or the T parameter (including overrides) in isothermal mode. At constant pressure
 supply `n_A` in mol. An explicit initial volume must agree with the EOS.
+Set the gas constant on the mechanism. Inconsistent `R_gas` overrides are rejected.
+
+The problem carries the same converted absolute tolerance as `simulate`
+(default 1e-6 for gas, 1e-18 with interfaces). An explicit `solve` keyword
+overrides this value in raw solver units.
 
 `param_vjp=true` (with `jac=true`'s `:reaction_sharded` path) attaches BOTH a state VJP
 (computing dλ = Jᵀλ over the analytic Jacobian — required for routing) and a
@@ -96,7 +106,7 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
                         jac_strategy::Symbol=:auto,
                         param_vjp::Bool=false,
                         chunk_size::Int=200, cse_chunk_size::Int=chunk_size,
-                        write_chunk_size::Int=500, abstol=nothing, abstol_basis=:legacy)
+                        write_chunk_size::Int=500, abstol=1e-6, abstol_basis=:legacy)
     sys = phase.sys
     options = _tolerance_options(sys, abstol, abstol_basis)
     layout = state_layout(sys)
@@ -108,6 +118,8 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
         if name === :T
             T0 = canonical(x, ChemUnits.temp)
             isfinite(T0) && T0 > 0 || throw(ArgumentError("invalid initial temperature"))
+        elseif name === :R_gas
+            _check_gas_constant(phase.mech, x)
         elseif name === :P
             P0 = canonical(x, ChemUnits.press)
             isfinite(P0) && P0 > 0 || throw(ArgumentError("invalid initial pressure"))
@@ -264,8 +276,8 @@ function simulate(phase::ChemPhaseSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
                          jac_chunked=jac_chunked, jac_strategy=jac_strategy,
                          param_vjp=param_vjp,
                          chunk_size=chunk_size, cse_chunk_size=cse_chunk_size,
-                         write_chunk_size=write_chunk_size)
-    return solve(prob, solver; _tolerance_options(phase, abstol, abstol_basis)..., kwargs...)
+                         write_chunk_size=write_chunk_size, abstol, abstol_basis)
+    return solve(prob, solver; kwargs...)
 end
 
 """Generate standalone RHS Julia code (an out-of-place function `Expr`) from an
