@@ -25,9 +25,9 @@ function vacancy_concentration(model::InterfaceSystem, id::Symbol, u)
     surface = inst.interface.surface
     isnothing(surface) && throw(ArgumentError("$id has no site pool"))
     vacancy = Vacancy(surface)
-    model.site_balance === :explicit && return u[state_index(model, id, vacancy)]
+    model.site_balance === :explicit && return u[state_index(model, id, vacancy)] / ChemMechSim.state_layout(model).reference_volume
     return _capacity(inst) - sum(r.sites * u[state_index(model, id, r)]
-        for r in inst.interface.refs if r isa Adsorbate; init=0.0)
+        for r in inst.interface.refs if r isa Adsorbate; init=0.0) / ChemMechSim.state_layout(model).reference_volume
 end
 
 function _needs_temperature(mech, plan)
@@ -73,7 +73,7 @@ Use `energy=:adiabatic` for a closed, constant-volume gas with thermo data.
 The gas and all interfaces share one temperature. Only the gas stores energy.
 """
 function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=Dict{Int,Symbol}(),
-                site_balance=:explicit, energy=nothing)
+                site_balance=:explicit, energy=nothing, volume=nothing, reference_volume=nothing)
     site_balance in (:explicit, :eliminate) ||
         throw(ArgumentError("site_balance must be :explicit or :eliminate"))
     isnothing(energy) || energy in (:isothermal, :adiabatic) ||
@@ -83,7 +83,7 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
         config = convenience_config(mode === :kinetic && energy === :adiabatic ? :adiabatic_constV : mode)
         isnothing(energy) || energy === config.energy ||
             throw(ArgumentError("energy=$energy conflicts with gas mode=$mode"))
-        return ChemPhaseSystem(mech; config, checks)
+        return ChemPhaseSystem(mech; config, checks, volume, reference_volume)
     end
     mode === :kinetic || throw(ArgumentError("coupled interfaces require mode=:kinetic (eos=:off)"))
     energy = something(energy, :isothermal)
@@ -126,20 +126,20 @@ function couple(air::GasPhase, instances; mode=:kinetic, checks=true, replaces=D
         get!(charges, gas.species.id, gas.charge) == gas.charge ||
             throw(ArgumentError("inconsistent charge for gas $(_id(gas))"))
     end
-    plan = (; instances=collect(InterfaceInstance, instances), replaced, site_balance)
+    plan = (; gas_id=air.id, instances=collect(InterfaceInstance, instances), replaced, site_balance)
     config = if energy === :adiabatic
         _check_adiabatic(mech, plan.instances)
         ChemMechSim.MechanismConfig(; energy, constraint=:constant_volume, thermo_data=:nasa7)
     else
         convenience_config(mode)
     end
-    sys = ChemMechSim._lower_to_mtk(mech, config, checks, plan)
-    rows = Dict(getname(s) => i for (i, s) in enumerate(unknowns(sys)))
+    sys = ChemMechSim._lower_to_mtk(mech, config, checks, plan; volume, reference_volume)
+    rows = Dict(s.input => s.index for s in ChemMechSim.state_layout(sys).slots if s.kind !== :gas)
     indices = Dict{Tuple{Symbol,LocalRef},Int}()
     for inst in plan.instances, ref in inst.interface.refs
         ref isa LocalRef || continue
         site_balance === :eliminate && ref isa Vacancy && continue
-        indices[inst.id, ref] = rows[_state_name(inst, ref)]
+        indices[inst.id, ref] = rows[String(_state_name(inst, ref))]
     end
     return InterfaceSystem(sys, air, plan.instances, indices, replaced, site_balance, energy)
 end
@@ -195,7 +195,7 @@ function _progress(inst, c, T, symbolic, inputs=nothing)
     end
 end
 
-function _add_sources!(eqs, plan, mech, cvar, T)
+function _add_sources!(eqs, plan, mech, cvar, T, Vref, locals)
     t = ModelingToolkit.t
     D = ModelingToolkit.D
     gas_rhs = Dict{Int,Num}()
@@ -209,8 +209,10 @@ function _add_sources!(eqs, plan, mech, cvar, T)
             elseif ref isa Bath
                 rate_param(_name(:bath, inst.id, ref.id), ref.concentration, ChemUnits.conc)
             else
-                name = _state_name(inst, ref)
-                ChemMechSim._attach_unit(only(@variables ($(name))(t)), ChemUnits.conc)
+                name = Symbol("n_", _state_name(inst, ref))
+                n = ChemMechSim._attach_unit(only(@variables ($(name))(t)), ChemUnits.mol)
+                locals[inst.id, ref] = n
+                n / Vref
             end
         end
         if reduced
@@ -230,17 +232,20 @@ function _add_sources!(eqs, plan, mech, cvar, T)
             c[Vacancy(surface)] = free
         end
         rhs = Dict{LocalRef,Num}()
-        for step in _progress(inst, c, T, true), (ref, ν) in step.rx.net
-            if ref isa Gas
-                id = ref.species.id
-                gas_rhs[id] = get(gas_rhs, id, 0.0) + ν * step.R
-            elseif ref isa LocalRef
-                rhs[ref] = get(rhs, ref, 0.0) + ν * step.R
+        for step in _progress(inst, c, T, true)
+            progress = Vref * step.R
+            for (ref, ν) in step.rx.net
+                if ref isa Gas
+                    id = ref.species.id
+                    gas_rhs[id] = get(gas_rhs, id, 0.0) + ν * progress
+                elseif ref isa LocalRef
+                    rhs[ref] = get(rhs, ref, 0.0) + ν * progress
+                end
             end
         end
         for ref in inst.interface.refs
             reduced && ref isa Vacancy && continue
-            ref isa LocalRef && push!(eqs, D(c[ref]) ~ get(rhs, ref, 0.0))
+            ref isa LocalRef && push!(eqs, D(locals[inst.id, ref]) ~ get(rhs, ref, 0.0))
         end
     end
     for (i, sp) in enumerate(mech.species)

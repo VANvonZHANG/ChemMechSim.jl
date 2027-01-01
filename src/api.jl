@@ -15,12 +15,29 @@ sys = extract_system(reactor)   # then: ModelingToolkit.equations(sys)
 """
 extract_system(phase::ChemPhaseSystem) = phase.sys
 
-"Resolve a speciesname => value initial-condition map to state => value pairs
- (the mtkcompile'd system may have reordered its states)."
 function _u0_pairs(phase, u0::AbstractDict)
-    byname = Dict(String(ModelingToolkit.getname(s)) => s
-                  for s in ModelingToolkit.unknowns(extract_system(phase)))
-    return [byname[k] => v for (k, v) in u0]
+    sys = extract_system(phase)
+    layout = state_layout(sys)
+    vars = ModelingToolkit.unknowns(sys)
+    raw = Dict(String(k) => v for (k,v) in u0)
+    length(raw) == length(u0) || throw(ArgumentError("duplicate initial conditions"))
+    inputs = Pair[]
+    for slot in layout.slots
+        haskey(raw, slot.input) || throw(ArgumentError("missing initial value for $(slot.input)"))
+        x = pop!(raw, slot.input)
+        unit = isnothing(layout.volume) ? ChemUnits.mol : ChemUnits.conc
+        n = canonical(x, unit) * _scale(layout, slot)
+        isfinite(n) && n >= 0 || throw(ArgumentError("$(slot.input) requires a finite nonnegative initial value"))
+        push!(inputs, slot.variable => n)
+    end
+    for (name,value) in raw
+        name in ("T", "P") && isfinite(value) && value > 0 ||
+            throw(ArgumentError("invalid initial $name"))
+        i = findfirst(v -> String(getname(v)) == name, vars)
+        isnothing(i) && throw(ArgumentError("$name is not a state"))
+        push!(inputs, vars[i] => value)
+    end
+    return inputs
 end
 
 function _normalize_jac_strategy(jac::Bool, jac_chunked::Bool, jac_strategy::Symbol)
@@ -83,24 +100,26 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
                         chunk_size::Int=200, cse_chunk_size::Int=chunk_size,
                         write_chunk_size::Int=500)
     sys = phase.sys
-    unks = ModelingToolkit.unknowns(sys)
-    byname = Dict(String(ModelingToolkit.getname(s)) => s for s in unks)
-    pairs = [_u0_pairs(phase, u0); params]
-    # P0 auto-fill (const-V P differential): P0 = (Σ species c0)·R·T0 when P
-    # is a state and the caller did not supply it. Excludes T and P from the concentration sum.
-    if haskey(byname, "P") && !haskey(u0, "P")
-        csum = sum(v for (k, v) in u0 if haskey(byname, k) && k != "T" && k != "P")
-        # T0: from u0["T"] when present (:adiabatic_constV — T is a state); else from the T
-        # parameter's default (:fixedT — T is a parameter the caller sets via `params=`).
-        T0 = get(u0, "T", nothing)
-        if T0 === nothing
-            Tparam_idx = findfirst(p -> String(ModelingToolkit.getname(p)) == "T",
-                                   ModelingToolkit.parameters(sys))
-            T0 = Tparam_idx === nothing ? 300.0 :
-                 ModelingToolkit.getdefault(ModelingToolkit.parameters(sys)[Tparam_idx])
-        end
-        push!(pairs, byname["P"] => phase.mech.gas_constant * csum * Float64(T0))
+    layout = state_layout(sys)
+    inputs = _u0_pairs(phase, u0)
+    if phase.config.energy === :adiabatic && !any(k -> String(k) == "T", keys(u0))
+        throw(ArgumentError("missing initial T"))
     end
+    if phase.config.constraint === :constant_volume && phase.config.eos === :ideal_gas
+        T0 = get(u0, "T", get(u0, :T, 300.0))
+        for (p,x) in params
+            (p isa Symbol ? p : getname(p)) === :T && (T0 = x)
+        end
+        csum = sum(last(inputs[j]) for j in eachindex(layout.slots)) / layout.volume
+        P0 = phase.mech.gas_constant * csum * T0
+        if !haskey(u0,"P") && !haskey(u0,:P)
+            push!(inputs, sys.P => P0)
+        end
+    elseif isnothing(layout.volume)
+        sum(last(inputs[j]) for j in eachindex(layout.slots)) > 0 ||
+            throw(ArgumentError("constant pressure requires positive total moles"))
+    end
+    pairs = [inputs; params]
     strategy = _normalize_jac_strategy(jac, jac_chunked, jac_strategy)
     # Resolve :auto: prefer :reaction_sharded (the only analytic path that scales to large
     # mechanisms) when the mechanism + config are fully supported; otherwise fall back to
@@ -142,8 +161,8 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
                 "Adjoint ∂f/∂p falls back to the default AD channel (ReverseDiff tape).")
         end
         ofn = vjpp === nothing ?
-            ODEFunction{true, NoSpecialize}(rhs_iip; jac=jac!, jac_prototype=J_proto) :
-            ODEFunction{true, NoSpecialize}(rhs_iip; jac=jac!, jac_prototype=J_proto,
+            ODEFunction{true, NoSpecialize}(rhs_iip; sys, observed=prob_baseline.f.observed, jac=jac!, jac_prototype=J_proto) :
+            ODEFunction{true, NoSpecialize}(rhs_iip; sys, observed=prob_baseline.f.observed, jac=jac!, jac_prototype=J_proto,
                                             vjp=_jac_vjp!(jac!, J_proto), vjp_p=vjpp)
         return ODEProblem(ofn, prob_baseline.u0, tspan, prob_baseline.p)
     else
@@ -186,16 +205,17 @@ function flat_to_mtk(prob, v::AbstractVector)
                     getfield(p, 4), getfield(p, 5), getfield(p, 6))
 end
 
-"""Row of species `name` in the lowered state vector (`unknowns(sys)` order).
+"""
+    state_index(sys, name)
 
-The order is ModelingToolkit's, NOT species-id order (the toy A⇄B lowers to [B, A] —
-pinned in test_adjoint.jl). Objective functions for adjoint gradients must index the
-state through this, never by position assumptions:
-
-    sol.u[end][state_index(sys, "A")]"""
+Return the actual solver row for a physical gas species or a raw state name.
+Dynamic species use mol. For a local species use `state_index(model, id, ref)`.
+"""
 function state_index(sys, name::AbstractString)
+    slot = get(state_layout(sys).gas, name, nothing)
+    !isnothing(slot) && return slot.index
     idx = findfirst(u -> String(getname(u)) == name, ModelingToolkit.unknowns(sys))
-    idx === nothing && throw(KeyError(name))
+    isnothing(idx) && throw(KeyError(name))
     return idx
 end
 
@@ -223,19 +243,20 @@ function simulate(phase::ChemPhaseSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
                   jac_strategy::Symbol=:auto,
                   param_vjp::Bool=false,
                   chunk_size::Int=200, cse_chunk_size::Int=chunk_size,
-                  write_chunk_size::Int=500, kwargs...)
+                  write_chunk_size::Int=500, abstol=1e-6, abstol_basis=:legacy, kwargs...)
     prob = build_problem(phase, u0, tspan; params=params, jac=jac,
                          jac_chunked=jac_chunked, jac_strategy=jac_strategy,
                          param_vjp=param_vjp,
                          chunk_size=chunk_size, cse_chunk_size=cse_chunk_size,
                          write_chunk_size=write_chunk_size)
-    return solve(prob, solver; kwargs...)
+    tol = solver_abstol(phase, abstol; basis=abstol_basis)
+    return solve(prob, solver; abstol=all(==(first(tol)), tol) ? first(tol) : tol, kwargs...)
 end
 
 """Generate standalone RHS Julia code (an out-of-place function `Expr`) from an
 MTK system — or from a `BatchReactor`/`ChemPhaseSystem` via its system."""
 function generate_function(sys)
-    rhss = [eq.rhs for eq in equations(sys)]
+    rhss = [eq.rhs for eq in ModelingToolkit.full_equations(sys)]
     return first(ModelingToolkit.build_function(rhss, ModelingToolkit.unknowns(sys),
                                                 ModelingToolkit.parameters(sys),
                                                 [ModelingToolkit.t_nounits]))
@@ -253,10 +274,11 @@ build_problem(r::BatchReactor{ChemPhaseSystem}, u0::AbstractDict, tspan; kwargs.
 
 function simulate(r::BatchReactor{ChemPhaseSystem}, tspan=(0.0, 1.0); u0=nothing,
                   temperature=nothing, pressure=nothing, X=nothing, Y=nothing,
-                  concentrations=nothing, coverages=Dict(), params=Pair[], kwargs...)
+                  concentrations=nothing, amounts=nothing, mole_fractions=nothing,
+                  mass_fractions=nothing, coverages=Dict(), params=Pair[], kwargs...)
     isempty(coverages) || throw(ArgumentError("coverages require installed surfaces"))
-    if isnothing(u0) || u0 isa _BatchState || any(!isnothing, (temperature,pressure,X,Y,concentrations))
-        u0, params = _gas_inputs(r; u0, temperature, pressure, X, Y, concentrations, params)
+    if isnothing(u0) || u0 isa _BatchState || any(!isnothing, (temperature,pressure,X,Y,concentrations,amounts,mole_fractions,mass_fractions))
+        u0, params = _gas_inputs(r; u0, temperature, pressure, X, Y, concentrations, amounts, mole_fractions, mass_fractions, params)
     end
     return simulate(r.phase, tspan; u0, params, kwargs...)
 end

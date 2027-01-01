@@ -52,6 +52,8 @@ export MechanismConfig
 using ModelingToolkit, Catalyst, OrdinaryDiffEq
 
 # —— Interface stubs (implemented in later phase plans) ——
+include("layout.jl")
+export state_layout, solver_abstol
 include("lowering.jl")
 include("catalyst_interop.jl")
 include("reactor.jl")
@@ -65,6 +67,9 @@ include("interfaces/Interfaces.jl")
 import .Interfaces: initial_state, surface_rates, surface_coverages, diagnostics
 export initial_state, surface_rates, surface_coverages, diagnostics
 include("batch_inputs.jl")
+import .Interfaces: coverage
+include("queries.jl")
+export amount, concentration, inventory, coverage, volume, mole_fraction, mass_fraction
 
 export lower_to_mtk, lower_reaction, rate_param, import_from_catalyst,
        ChemPhaseSystem, BatchReactor, convenience_config,

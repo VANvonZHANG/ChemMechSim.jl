@@ -60,17 +60,18 @@ function _check_inputs(model, inputs)
 end
 
 function _local_concentrations(model, inst, u)
+    layout = ChemMechSim.state_layout(model)
     c = Dict{SpeciesRef,Float64}()
     for ref in inst.interface.refs
         c[ref] = if ref isa Gas
-            u[state_index(model.sys, ref.species.name)]
+            u[layout.gas[ref.species.name].index] / layout.volume
         elseif ref isa Bath
             ref.concentration
         elseif ref isa Vacancy && model.site_balance === :eliminate
             free = vacancy_concentration(model, inst.id, u)
             isnothing(ref.phase.definition) ? max(0.0, free) : free
         else
-            u[state_index(model, inst.id, ref)]
+            u[state_index(model, inst.id, ref)] / layout.reference_volume
         end
     end
     return c

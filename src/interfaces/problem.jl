@@ -54,7 +54,7 @@ end
 
 function _check_initial(model, u0)
     length(u0) == length(unknowns(model.sys)) &&
-        all(s -> haskey(u0, String(getname(s))), unknowns(model.sys)) ||
+        all(s -> haskey(u0, s.input), ChemMechSim.state_layout(model).slots) ||
         throw(ArgumentError("use initial_state to initialize all gas and interface states"))
     for (key, value) in u0
         isfinite(value) && value >= 0 || throw(ArgumentError("$key requires a finite nonnegative initial value"))
@@ -79,7 +79,7 @@ end
 
 function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
                        temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
-                       jac_strategy=:none, param_vjp=false, negative_tolerance=1e-18)
+                       jac_strategy=:none, param_vjp=false, negative_tolerance=1e-18, abstol_basis=:legacy)
     !jac && !jac_chunked && jac_strategy === :none && !param_vjp ||
         throw(ArgumentError("interfaces support only jac_strategy=:none without param_vjp"))
     sys = model.sys
@@ -115,16 +115,14 @@ function build_problem(model::InterfaceSystem, u0::AbstractDict, tspan;
     elseif haskey(ps, :T)
         throw(ArgumentError("supply temperature in K for this coupled system"))
     end
-    tol = negative_tolerance isa Real ? fill(negative_tolerance, length(u0)) : negative_tolerance
-    tol isa AbstractVector && length(tol) == length(u0) && all(x -> isfinite(x) && x >= 0, tol) ||
-        throw(ArgumentError("negative_tolerance must be nonnegative, scalar or in solver state order"))
+    tol = ChemMechSim.solver_abstol(model, negative_tolerance; basis=abstol_basis)
     pools = Tuple{Float64,Vector{Tuple{Int,Int}}}[]
     if model.site_balance === :eliminate
         for inst in model.instances
             inst.interface.surface === nothing && continue
             ads = [(state_index(model, inst.id, r), r.sites)
                    for r in inst.interface.refs if r isa Adsorbate]
-            cap = _capacity(inst)
+            cap = _capacity(inst) * ChemMechSim.state_layout(model).reference_volume
             margin = sum(n * tol[i] for (i, n) in ads; init=0.0)
             push!(pools, (cap + max(margin, 8eps(cap)), ads))
         end
@@ -155,8 +153,9 @@ end
 
 function simulate(model::InterfaceSystem, tspan=(0.0, 1.0); u0, solver=Tsit5(),
                   temperature=nothing, params=Pair[], jac=false, jac_chunked=false,
-                  jac_strategy=:none, param_vjp=false, abstol=1e-18, kwargs...)
+                  jac_strategy=:none, param_vjp=false, abstol=1e-18, abstol_basis=:legacy, kwargs...)
     prob = build_problem(model, u0, tspan; temperature, params, jac, jac_chunked,
-                         jac_strategy, param_vjp, negative_tolerance=abstol)
-    return solve(prob, solver; abstol, kwargs...)
+                         jac_strategy, param_vjp, negative_tolerance=abstol, abstol_basis)
+    tol = ChemMechSim.solver_abstol(model, abstol; basis=abstol_basis)
+    return solve(prob, solver; abstol=all(==(first(tol)), tol) ? first(tol) : tol, kwargs...)
 end

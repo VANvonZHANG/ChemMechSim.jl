@@ -83,18 +83,7 @@ function _assert_reaction_sharded_supported(mech::Mechanism)
     return nothing
 end
 
-"Config guard: the sharded Jacobian supports concentration-basis mechanisms in either
- :isothermal (T is a parameter) or :adiabatic (T is a state) energy regimes.
-
- `constraint`/`eos` are NOT read by the implementation — `config` appears exactly once in
- build_reaction_sharded_jac (the `is_adiabatic` flag), and the sparsity template detects for
- itself whether `P` is a state. The guard therefore whitelists only the constraint values
- whose lowering leaves the species states as plain concentrations:
-   :none             — the :kinetic zero point (bare ODE, no constraint layer)
-   :constant_volume  — :fixedT / :adiabatic_constV
- `:constant_pressure` stays excluded: its lowering is a MOLES-basis pure-ODE path (path A),
- which `state_basis` does not reflect — convenience_config(:adiabatic_constP) still carries
- the struct default `state_basis=:concentration`."
+"Reaction shards use fixed gas volume. Constant pressure adds global EOS derivatives."
 _reaction_sharded_config_ok(config::MechanismConfig) =
     config.state_basis === :concentration &&
     config.constraint in (:none, :constant_volume) &&
@@ -118,16 +107,8 @@ _reaction_sharded_supports_mechconfig(mech::Mechanism, config::MechanismConfig) 
     _reaction_sharded_config_ok(config) && all(_reaction_sharded_supports, mech.reactions)
 
 function _species_id_to_state_index(mech::Mechanism, sys)
-    state_idx = _state_name_index(sys)
-    sid_to_idx = Dict{SpeciesID,Int}()
-    for sp in mech.species
-        name = String(sp.name)
-        haskey(state_idx, name) ||
-            throw(ArgumentError("build_reaction_sharded_jac: species $(sp.id) ($(sp.name)) " *
-                                "is not a state in the lowered fixedT system."))
-        sid_to_idx[sp.id] = state_idx[name]
-    end
-    return sid_to_idx
+    gas = state_layout(sys).gas
+    return Dict(sp.id => gas[sp.name].index for sp in mech.species)
 end
 
 "Build the Jacobian sparsity template. fixedT: species rows + P row over reaction dependency
@@ -225,17 +206,8 @@ function _temperature_value(sys, u, p, state_idx)
 end
 
 function _species_id_to_state_symbol(mech::Mechanism, sys)
-    state_syms = ModelingToolkit.unknowns(sys)
-    state_by_name = Dict(String(ModelingToolkit.getname(s)) => s for s in state_syms)
-    cvar = Dict{SpeciesID,Any}()
-    for sp in mech.species
-        name = String(sp.name)
-        haskey(state_by_name, name) ||
-            throw(ArgumentError("build_reaction_sharded_jac: species $(sp.id) ($(sp.name)) " *
-                                "is not a state in the lowered fixedT system."))
-        cvar[sp.id] = state_by_name[name]
-    end
-    return cvar
+    gas = state_layout(sys).gas
+    return Dict(sp.id => gas[sp.name].variable for sp in mech.species)
 end
 
 "T parameter symbol of an isothermal lowered system, or `nothing` when the mechanism has no
@@ -703,7 +675,7 @@ function build_reaction_sharded_jac(mech::Mechanism;
     #     ∂(ν·rate)/∂c_m = ν·[(∂rate/∂[M_eff])·α_m + Σ_reactants (∂rate/∂c_r)·δ_{rm}]
     # The fixedT pressure row and the adiabatic energy/pressure rows consume rate + derivatives
     # from BOTH paths.
-    function jac!(J::SparseArrays.SparseMatrixCSC, u, p, t)
+    function concentration_jac!(J, u, p, t)
         fill!(J.nzval, 0.0)
         pvec = _parameter_vector(p)
         if !is_adiabatic
@@ -900,6 +872,7 @@ function build_reaction_sharded_jac(mech::Mechanism;
             JTT = -Pn[T_idx]*inv_cv + S*dcvsum_dT*inv_cv2
             J.nzval[slotmap[(T_idx, T_idx)]] = JTT
             pressure_idx === nothing || (J.nzval[slotmap[(T_idx, pressure_idx)]] = -Pn[pressure_idx]*inv_cv)
+            pressure_idx === nothing && return nothing
             # Pressure (P) row: J[P,x] = R·(δ_Tx·G + T·dG[x] + δ_cx·dTdt + (Σc)·J[T,x])
             dTdt = -S * inv_cv
             for m in 1:nsp
@@ -910,6 +883,24 @@ function build_reaction_sharded_jac(mech::Mechanism;
             J.nzval[slotmap[(pressure_idx, T_idx)]] = mech.gas_constant*(G + T*dG[T_idx] + csum*JTT)
             pressure_idx === nothing ||
                 (J.nzval[slotmap[(pressure_idx, pressure_idx)]] = mech.gas_constant*(T*dG[pressure_idx] + csum*(-Pn[pressure_idx]*inv_cv)))
+        end
+        return nothing
+    end
+
+    # The reaction kernels differentiate concentration rates. Jₙ = D Jc D⁻¹.
+    V = state_layout(sys).volume
+    scale = ones(nstates)
+    scale[species_state_idx] .= V
+    changes = [(k, scale[J_proto.rowval[k]] / scale[col])
+               for col in 1:nstates for k in nzrange(J_proto, col)
+               if scale[J_proto.rowval[k]] != scale[col]]
+    work = similar(scale)
+    function jac!(J::SparseArrays.SparseMatrixCSC, u, p, t)
+        isone(V) && return concentration_jac!(J, u, p, t)
+        @. work = u / scale
+        concentration_jac!(J, work, p, t)
+        for (k, factor) in changes
+            J.nzval[k] *= factor
         end
         return nothing
     end
