@@ -43,9 +43,12 @@ def changed_paths(base, *, pr):
 
 
 def outputs(linux, reason):
+    macos = linux if linux in ("docs", "full") else "compat"
+    if "bulk" in linux.split():
+        macos = "fast bulk"
     return {
         "linux": linux,
-        "macos": linux if linux in ("docs", "full") else "compat",
+        "macos": macos,
         "cantera": "true" if linux == "full" or "surface" in linux.split() else "false",
         "reason": reason,
     }

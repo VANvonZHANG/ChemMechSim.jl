@@ -9,7 +9,7 @@ Run it before tagging. The manual trigger becomes available once the workflow is
 
 | Event | Previous CI | Current CI |
 | --- | --- | --- |
-| Ordinary PR | Full on both platforms and Cantera | Linux core plus affected suites, macOS compatibility, Cantera for surface changes |
+| Ordinary PR | Full on both platforms and Cantera | Linux core plus affected suites, macOS compatibility or core and bulk, Cantera for surface changes |
 | Only README, changelog or Markdown and images in `docs/src` | Full | Plan checks and Documenter |
 | Unknown, shared, dependency or CI change | Full | Full |
 | Push to main or master | Full | Full unless the previous tip is the first parent and only documentation changed |
@@ -38,6 +38,8 @@ Changes to several known modules select the union of their suites.
 For example, the interface phase validators also serve bulk inputs, and the Jacobian implementation supplies VJP expressions.
 Only the exact source paths in [plan.py](plan.py) qualify for narrower runs.
 Changes to the root project, fixtures or test entry points also run everything.
+Whenever Linux selects bulk, macOS also runs the core and all bulk tests.
+The [B9 volume assertion failed on macOS in #98](https://github.com/VANvonZHANG/ChemMechSim.jl/actions/runs/53275193756/job/164984901914).
 
 **Scientific regression** checks the plan, Julia matrix and Cantera results on every run.
 An unexpected omission, failure or cancellation fails the check. Documenter reports separately.

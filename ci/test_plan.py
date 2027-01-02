@@ -28,8 +28,21 @@ class PlanTests(unittest.TestCase):
             with self.subTest(files=files):
                 result = select(files)
                 self.assertEqual(result["linux"], linux)
-                self.assertEqual(result["macos"], linux if linux in ("docs", "full") else "compat")
+                if linux in ("docs", "full"):
+                    self.assertEqual(result["macos"], linux)
+                else:
+                    self.assertEqual(result["macos"], "fast bulk" if "bulk" in linux else "compat")
                 self.assertEqual(result["cantera"], "true" if linux == "full" or "surface" in linux else "false")
+
+    def test_macos_volume_regression(self):
+        from suites import batches
+
+        for path in ("src/bulk_reactor.jl", "src/interfaces/problem.jl", "test/test_bulk_volumes.jl"):
+            with self.subTest(path=path):
+                plan = select([path])
+                for platform in ("linux", "macos"):
+                    files = [file for batch in batches(plan[platform]) for file in batch]
+                    self.assertIn("test_bulk_volumes.jl", files)
 
     def test_one_unknown_or_shared_path_requires_full(self):
         for path in ("src/api.jl", "src/bulk_kinetics.jl", "src/interfaces/phases.jl",
