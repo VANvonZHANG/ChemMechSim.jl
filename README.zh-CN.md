@@ -9,7 +9,7 @@
 
 > 中文版由英文版（`README.md`）派生；英文版为权威版本，中文版可能滞后。
 
-MTK-first、符号透明、反应器可组合的气相化学机理建模框架。
+ChemMechSim 用 Julia 和 ModelingToolkit 模拟气相、表面及定容体相反应。
 
 > **状态：** 可用。机理解析（Cantera-YAML 子集）、逐反应 lowering 到带单位的 ModelingToolkit `ODESystem`、反应分片解析 Jacobian 与 SciML 求解链路已实现并经 Cantera 对照验证；详细 API 见 `examples/demos/brusselator.jl`。
 
@@ -17,6 +17,8 @@ MTK-first、符号透明、反应器可组合的气相化学机理建模框架�
 
 求解器用 mol 保存全部动态物种。定容气相初值仍用 mol/m³，定压 `n_A` 仍用 mol。
 涉及原始解、回调、检查点或灵敏度的代码见[迁移说明](docs/src/mol_state.md)和[2 L 示例](examples/demos/mol_state.jl)。
+
+[定容体相反应](docs/src/bulk.md)支持纯液相和多个独立实例。[液相示例](examples/demos/liquid_batch.jl)可在无气相时运行。
 
 ## 快速开始
 

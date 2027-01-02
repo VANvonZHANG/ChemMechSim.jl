@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Define liquid, solid and generic bulk phases with or without gas.
   [Bulk phases](docs/src/bulk.md) describes phase queries and instance IDs.
-
+- Solve independent fixed-volume bulk networks with `BatchReactor`. Query
+  amounts, local concentrations and reference inventories by instance.
 - `volume` and `reference_volume` specify m³. Physical solution queries
   expose amounts, concentrations, reference inventories, coverages and fractions.
   `solver_abstol` converts legacy absolute tolerances to solver units.

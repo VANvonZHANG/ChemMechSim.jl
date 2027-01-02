@@ -1,8 +1,7 @@
 # ChemMechSim.jl
 
-An MTK-first, symbolically transparent, reactor-composable framework for gas-phase
-chemical-kinetics modeling, built on ModelingToolkit, Catalyst, DynamicQuantities, and
-the SciML solve chain.
+ChemMechSim models gas chemistry, reactive surfaces, and fixed-volume bulk
+reactions in Julia. It uses ModelingToolkit, Catalyst, DynamicQuantities, and SciML.
 
 > **Status:** Usable. Cantera-YAML (subset) mechanism parsing, per-reaction lowering to
 > unit-carrying ModelingToolkit `ODESystem`s, reaction-sharded analytic Jacobians, and the
@@ -14,6 +13,7 @@ the SciML solve chain.
 
 ## What you can do
 
+- [Solve a liquid reaction](bulk.md) without a gas or install multiple independent regions.
 - **Parse** published mechanisms from Cantera-YAML — GRI-Mech 3.0, FFCM-2, Aramco 3.0,
   H2-O2 and custom subsets.
 - **Inspect what you solve**: every reaction lowers to a symbolic rate law with unit
