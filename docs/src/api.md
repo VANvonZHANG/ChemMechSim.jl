@@ -24,6 +24,12 @@ ReverseRatePolicy
 Irreversible
 ExplicitReverse
 ThermoReverse
+EquilibriumReverse
+BulkReaction
+BulkRate
+BulkThermo
+bulk_rates
+check_thermodynamic_consistency
 Mechanism
 AbstractPhase
 AbstractBulkPhase

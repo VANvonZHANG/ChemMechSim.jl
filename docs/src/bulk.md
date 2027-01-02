@@ -109,10 +109,8 @@ drop's equations unchanged.
 
 ## Supported models
 
-New installations use one isothermal, fixed-volume ODE system. Non-gas
-reactions use mass action and `ElementaryArrhenius`. Use `ExplicitReverse`
-with a second Arrhenius rate for a reversible step. A liquid needs no gas
-thermodynamics. There is no transfer between instances. Joint installation
+New installations use one isothermal, fixed-volume ODE system.
+A liquid needs no gas thermodynamics. There is no transfer between instances. Joint installation
 with active surfaces is unsupported. When a mechanism includes surfaces,
 choose `surfaces=[]` explicitly to leave them out. Use the existing
 [gas and wall interface](interfaces.md) for surface chemistry.
@@ -126,3 +124,82 @@ FBDF at `reltol=1e-8` exceeded the relative amount balance limit of 1e-8.
 The FBDF check uses `reltol=1e-10` with the same balance limit.
 Gas-only calls without installation keywords
 keep their original solver defaults and full concentration table requirement.
+
+## Specify reversible chemistry
+
+Run `julia --project=. examples/demos/bulk_kinetics.jl` to reproduce a
+1 L batch. The forward coefficient is 0.03 s⁻¹ and the equilibrium B to A
+ratio is 3. The reverse coefficient is 0.01 s⁻¹.
+
+```julia
+step = BulkReaction(reactants=Dict(17=>1.), products=Dict(3=>1.),
+    kinetics=ElementaryArrhenius(0.03, 0., 0.),
+    reverse_policy=EquilibriumReverse(3.; basis=:concentration))
+sample = LiquidPhase(:sample; species=[a,b], reactions=[step])
+network = Mechanism(; bulks=[sample])
+only(bulk_rates(network, [2.,0.], 298.15)).forward  # 0.06 mol/(m³ s)
+check_thermodynamic_consistency(network; mode=:error).phases[:sample].status
+```
+
+`BulkReaction` is an alias of `ReactionData`. Forward powers default to
+reactant coefficients and reverse powers to product coefficients.
+`ReactionMeta(orders=Dict(17=>0.5), reverse_orders=Dict(3=>2.))` changes
+the powers without changing the amount balances. Each Arrhenius coefficient
+uses the corresponding total order m and has units (mol/m³)^(1-m) per second.
+Supply A in SI, the temperature exponent b, and Ea in J/mol.
+
+Reactions default to `Irreversible()`. Select one reverse policy per step.
+
+- `ExplicitReverse(ElementaryArrhenius(0.01,0.,0.))` sets an independent
+  reverse law. This also works for unrelated forward and reverse orders.
+- `EquilibriumReverse(value; basis=:concentration)` uses Kc directly. For
+  A + B ⇌ C, use 0.1 m³/mol or `100u"L/mol"` with DynamicQuantities.
+  A function such as `T -> T/100` takes T in K and must accept symbolic inputs.
+- `EquilibriumReverse(100.; basis=:activity)` uses a dimensionless constant.
+  Set `standard_concentration=1000.` on the liquid for activity c/1000.
+  For A + B ⇌ C this gives the same Kc of 0.1 m³/mol.
+- `ThermoReverse()` or `reversible=true` computes the activity constant
+  from the participating species' standard Gibbs energies. Supply each
+  species' `thermo` and the phase's `standard_concentration` in mol/m³.
+  The ideal gas uses its own reference pressure divided by RT.
+
+For a derived reverse law, the reverse power minus the forward power must
+equal the net stoichiometric coefficient for each species. The implementation
+uses kr = kf/Kc. A missing standard state or nonpositive K raises an error.
+
+## Check reversible cycles
+
+`check_thermodynamic_consistency(network; temperature=298.15)` compares
+equilibrium constants at one temperature. For A ⇌ B, B ⇌ C and A ⇌ C,
+the first two constants 2 and 3 imply 6 for the third. Each cycle records
+reaction indices and signed weights in `directions`, plus `expected`,
+`actual`, `log_residual` and the relative error limit. A negative weight
+traverses the reaction backwards. Read `skipped` for exclusions, including
+irreversible reactions and unavailable standard-state comparisons.
+
+The default `:warn` reports a mismatch. Set `mode=:error` to reject it or
+`mode=:off` to skip optional comparisons. Basic input checks always apply.
+Use `BatchReactor(network; consistency=:error)` to repeat the checks for
+each installation at problem construction, including any parameter overrides.
+
+## Register a rate or a standard chemical potential
+
+Pass a registry to the Julia constructor. Each handler takes the supplied
+parameters and returns a named tuple. Declare the dependencies in argument
+order. Use species IDs for local concentrations, `:T` for K and `:P` for Pa.
+Provide a pure function that works with both numbers and symbolic inputs.
+
+```julia
+using DynamicQuantities
+inhibition(k) = (dependencies=(3,), unit=u"s^-1", basis=:concentration,
+                 derivatives=:symbolic, evaluate=cB -> k/(1+cB))
+rate = BulkRate(:inhibited, 0.03; rate_type_handlers=Dict(:inhibited=>inhibition))
+standard(g) = (dependencies=(:T,), unit=u"J/mol", basis=:standard,
+               derivatives=:symbolic, evaluate=T -> g*T/298.15)
+potential = BulkThermo(:linear, -2700.; thermo_type_handlers=Dict(:linear=>standard))
+```
+
+Pass `rate` as `kinetics` for a first-order reaction. It returns the
+coefficient before applying the concentration powers. Pass `potential` as
+the species' `thermo` for a standard chemical potential. This model supplies
+Gibbs energy only. It accepts temperature and pressure dependencies.
