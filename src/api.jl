@@ -233,16 +233,25 @@ function flat_to_mtk(prob, v::AbstractVector)
 end
 
 """
-    state_index(sys, name)
+    state_index(sys, name; phase=nothing, instance=nothing)
 
-Return the actual solver row for a physical gas species or a raw state name.
-Dynamic species use mol. For a local species use `state_index(model, id, ref)`.
+Return the actual solver row for a physical species or a raw state name.
+Use `instance` to distinguish repeated installations. Dynamic species use mol.
+For a local interface species use `state_index(model, id, ref)`.
 """
-function state_index(x, name::AbstractString)
+function state_index(x, name::Union{Symbol,AbstractString}; phase=nothing, instance=nothing)
     sys = x isa ModelingToolkit.AbstractSystem ? x : extract_system(x)
-    slot = get(state_layout(sys).gas, name, nothing)
-    !isnothing(slot) && return slot.index
-    idx = findfirst(u -> String(getname(u)) == name, ModelingToolkit.unknowns(sys))
+    layout = state_layout(sys)
+    key = String(name)
+    if !isnothing(phase) || !isnothing(instance) ||
+       (!isempty(layout.bulk_volumes) && any(s -> s.species == key, layout.slots))
+        slot = _select(layout, key; phase, instance)
+        slot.index > 0 || throw(ArgumentError("$name has no solver row"))
+        return slot.index
+    end
+    slot = get(layout.gas, key, nothing)
+    isnothing(slot) || return slot.index
+    idx = findfirst(u -> String(getname(u)) == key, ModelingToolkit.unknowns(sys))
     isnothing(idx) && throw(KeyError(name))
     return idx
 end

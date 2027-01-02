@@ -59,8 +59,9 @@ struct SurfaceDefinition
 end
 
 Base.@kwdef struct PhaseCatalog
-    gas_id::String = "gas"
-    phase_models::Dict{String,String} = Dict(gas_id=>"ideal-gas")
+    gas_id::Union{Nothing,String} = "gas"
+    phase_models::Dict{String,String} = isnothing(gas_id) ? Dict() : Dict(gas_id=>"ideal-gas")
+    bulks::Vector{_BulkDefinition} = _BulkDefinition[]
     gas_state::Dict{String,Any} = Dict()
     gas_source::String = ""
     gas_rows::Vector{RowSource} = RowSource[]

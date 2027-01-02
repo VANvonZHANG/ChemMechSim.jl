@@ -1,9 +1,6 @@
 function _species_thermo(mech, phase, name, T)
     isfinite(T) && T > 0 || throw(DomainError(T, "temperature must be finite and positive"))
-    candidates = species(mech; phase)
-    i = findfirst(sp -> sp.name == String(name), candidates)
-    isnothing(i) && throw(ArgumentError("phase $phase has no species $name"))
-    thermo = candidates[i].thermo
+    thermo = species(mech, name; phase).thermo
     isnothing(thermo) && throw(ArgumentError("phase $phase species $name has no thermo data"))
     return thermo
 end

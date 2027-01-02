@@ -1,5 +1,5 @@
 "net rate of change Σⱼ netstoichⱼᵢ·rateⱼ for the species with id `sid`."
-function _species_rhs(sid::SpeciesID, mech::Mechanism, rates, interfaces=nothing)
+function _species_rhs(sid::SpeciesID, mech, rates, interfaces=nothing)
     rhs = 0.0
     for (j, rx) in enumerate(mech.reactions)
         interfaces !== nothing && haskey(interfaces.replaced, j) && continue
@@ -27,10 +27,11 @@ function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig()
     return _lower_to_mtk(mech, config, checks, nothing; volume, reference_volume)
 end
 
-function _gas_observations(mech, nvar, cvar, used)
+function _bulk_observations(mech, nvar, cvar, used, prefix="")
     t = ModelingToolkit.t
     obs = Equation[]
     function observe(name, rhs, unit)
+        isempty(prefix) || (name = Symbol(prefix, name))
         while name in used
             name = Symbol("obs_", name)
         end
@@ -54,6 +55,16 @@ function _gas_observations(mech, nvar, cvar, used)
         has_mass && observe(Symbol("Y_", sp.name), n*sp.molecular_weight/weighted, u"1")
     end
     return obs
+end
+
+function _volume_progress(mech, reactions, cvar, V, P, tcx, config, meff_eqs;
+                          interfaces=nothing, offset=0)
+    meff_cache = Dict{Vector{Float64},Any}()
+    return [interfaces !== nothing && haskey(interfaces.replaced, j) ? nothing :
+            V * lower_reaction(rx, mech, cvar, tcx.T, config, offset+j,
+                RateCtx(mech, cvar, tcx.T, offset+j, effective_order(rx), tcx.R, tcx.P_std,
+                        tcx.coeff_cache, P, meff_eqs, meff_cache))
+            for (j, rx) in enumerate(reactions)]
 end
 
 function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volume)
@@ -93,12 +104,8 @@ function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volum
     end
     cvar = Dict(id => n/V for (id,n) in nvar)
     meff_eqs = Any[]
-    meff_cache = Dict{Vector{Float64},Any}()
-    progress = [interfaces !== nothing && haskey(interfaces.replaced, j) ? nothing :
-                V * lower_reaction(rx, mech, cvar, T, config, j,
-                    RateCtx(mech, cvar, T, j, effective_order(rx), tcx.R, tcx.P_std,
-                            tcx.coeff_cache, P, meff_eqs, meff_cache))
-                for (j, rx) in enumerate(mech.reactions)]
+    progress = _volume_progress(mech, mech.reactions, cvar, V, P, tcx, config, meff_eqs;
+                                interfaces)
     eqs = Equation[D(nvar[s.id]) ~ _species_rhs(s.id, mech, progress, interfaces) for s in mech.species]
     locals = Dict{Tuple{Symbol,Interfaces.LocalRef},Num}()
     if !isnothing(interfaces)
@@ -114,7 +121,7 @@ function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volum
     union!(used, getname.(values(nvar)))
     union!(used, getname.(values(locals)))
     union!(used, (getname(e.lhs) for e in meff_eqs))
-    obs = _gas_observations(mech, nvar, cvar, used)
+    obs = _bulk_observations(mech, nvar, cvar, used)
     if constP
         push!(eqs, V ~ sum(values(nvar))*tcx.R*T/P)
     elseif config.constraint === :constant_volume && eos
@@ -124,6 +131,12 @@ function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volum
         push!(_needs_P(mech) ? eqs : obs, P ~ sum(values(nvar))*tcx.R*T/V)
     end
     append!(eqs, meff_eqs)
+    sys = _compile_amounts(eqs, obs, bindings, checks, eos, tcx; adiabatic)
+    return _with_layout(sys, geom, mech, nvar, interfaces, locals)
+end
+
+function _compile_amounts(eqs, obs, bindings, checks, eos, tcx; adiabatic=false)
+    t, T = ModelingToolkit.t, tcx.T
     raw = System(eqs, t; name=:raw, checks, observed=obs, bindings)
     if eos
         ps = ModelingToolkit.parameters(raw)
@@ -134,8 +147,7 @@ function _lower_to_mtk(mech, config, checks, interfaces; volume, reference_volum
                          name=:raw, checks, observed=obs, bindings)
         end
     end
-    sys = mtkcompile(raw; checks)
-    return _with_layout(sys, geom, mech, nvar, interfaces, locals)
+    return mtkcompile(raw; checks)
 end
 
 _sum_species_rhs(mech, progress) =

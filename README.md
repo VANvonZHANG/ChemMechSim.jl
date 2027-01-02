@@ -7,8 +7,8 @@
 [![Julia](https://img.shields.io/badge/Julia-1.12%2B-9558B2.svg)](https://julialang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
-An MTK-first, symbolically transparent, reactor-composable framework for gas-phase
-chemical-kinetics modeling.
+ChemMechSim models gas chemistry, reactive surfaces, and fixed-volume bulk
+reactions in Julia.
 
 > **Status:** Usable. Cantera-YAML (subset) mechanism parsing, per-reaction lowering to
 > unit-carrying ModelingToolkit `ODESystem`s, reaction-sharded analytic Jacobians, and the
@@ -23,6 +23,9 @@ and [multi-file example](examples/interfaces/cantera_particles.jl).
 Dynamic species now use **mol** in solver vectors. Fixed-volume gas input
 still uses mol/m³. See the [migration guide](docs/src/mol_state.md) and
 [2 L callback example](examples/demos/mol_state.jl) before reusing raw states.
+
+[Fixed-volume bulk reactions](docs/src/bulk.md) covers pure liquids and independent
+instances. Run the [liquid example](examples/demos/liquid_batch.jl) without a gas phase.
 
 ## Quick start
 

@@ -37,7 +37,10 @@ include("data/elements.jl")      # atomic masses + molecular_weight
 export molecular_weight, ATOMIC_MASSES
 
 import Catalyst: species, reactions
+include("data/bulks.jl")
 include("data/phases.jl")
+export AbstractPhase, AbstractBulkPhase, AbstractInterfacePhase, BulkPhase,
+       LiquidPhase, SolidPhase, GenericBulkPhase, bulk_instances
 include("data/mechanism.jl")      # Mechanism
 include("data/thermo_queries.jl")
 include("data/gas_rates.jl")
@@ -67,6 +70,8 @@ include("interfaces/Interfaces.jl")
 import .Interfaces: initial_state, surface_rates, surface_coverages, diagnostics
 export initial_state, surface_rates, surface_coverages, diagnostics
 include("batch_inputs.jl")
+include("bulk_reactor.jl")
+include("bulk_inputs.jl")
 import .Interfaces: coverage
 include("queries.jl")
 export amount, concentration, inventory, coverage, volume, mole_fraction, mass_fraction
