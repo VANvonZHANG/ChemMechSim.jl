@@ -20,7 +20,7 @@ function ChemPhaseSystem(rn; config::MechanismConfig=MechanismConfig(), checks::
     return ChemPhaseSystem(import_from_catalyst(rn); config=config, checks=checks, volume, reference_volume)
 end
 
-"A gas phase or a coupled gas and surface system for simulation."
+"A batch of installed phases for simulation."
 struct BatchReactor{P}
     phase::P
     name::Symbol
@@ -32,6 +32,12 @@ end
                  eos=:off, thermo_data=:none, reverse_rate=:irreversible,
                  state_basis=:concentration, checks=true, name=:batch,
                  surfaces=nothing, site_balance=:explicit, volume=nothing, reference_volume=nothing)
+
+    BatchReactor(mech; gas, bulks, reference_volume)
+
+Use `bulks` to install fixed-volume instances. Each named tuple gives a phase,
+an optional ID, a volume or volume ratio, and optional initial composition.
+New bulk networks share one temperature. Omit `gas` on gas-free mechanisms.
 
 Both volumes are in m³. The fixed reference volume defaults to 1 m³. Gas volume
 defaults to the reference volume at fixed volume. At constant pressure, `volume`
@@ -62,13 +68,26 @@ function BatchReactor(mech::Mechanism;
         state_basis::Symbol=:concentration,
         checks::Bool=true,
         name::Symbol=:batch, surfaces=nothing, site_balance=:explicit,
-        volume=nothing, reference_volume=nothing)
+        volume=nothing, reference_volume=nothing, gas=missing, bulks=nothing)
+    if !isempty(mech.surfaces) && isnothing(surfaces)
+        _require_gas_selection(mech)
+    end
+    install_bulks = isnothing(bulks) ? !isempty(mech.bulks) : !isempty(bulks)
+    if install_bulks || !ismissing(gas) || isnothing(mech.gas_id)
+        isnothing(surfaces) || isempty(surfaces) ||
+            throw(ArgumentError("joint bulk and surface installation is not supported"))
+        mode in (nothing, :kinetic, :fixedT) && energy === :isothermal &&
+            constraint in (:none, :constant_volume) && state_basis === :concentration &&
+            eos in (:off, :ideal_gas) && thermo_data === :none &&
+            reverse_rate === :irreversible && site_balance === :explicit ||
+            throw(ArgumentError("bulk instances require isothermal, fixed-volume kinetics"))
+        return _install_bulks(mech, gas, bulks; name, checks, volume, reference_volume, eos)
+    end
     if !isnothing(surfaces) && !isempty(surfaces)
         return _install(mech, surfaces; name, mode, energy, constraint, eos, state_basis,
                         thermo_data, reverse_rate, checks, site_balance, volume, reference_volume)
     end
-    if !isempty(mech.surfaces)
-        isnothing(surfaces) && _require_gas_selection(mech)
+    if !isempty(mech.surfaces) || !isempty(mech.bulks)
         mech = _gas_only(mech)
         if energy === :adiabatic && isnothing(mode) && constraint === :none
             constraint = :constant_volume
