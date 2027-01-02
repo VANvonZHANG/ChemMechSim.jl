@@ -27,7 +27,7 @@ function lower_to_mtk(mech::Mechanism; config::MechanismConfig=MechanismConfig()
     return _lower_to_mtk(mech, config, checks, nothing; volume, reference_volume)
 end
 
-function _bulk_observations(mech, nvar, cvar, used, prefix="")
+function _bulk_observations(mech, nvar, cvar, used, prefix=""; complete=true)
     t = ModelingToolkit.t
     obs = Equation[]
     function observe(name, rhs, unit)
@@ -43,6 +43,7 @@ function _bulk_observations(mech, nvar, cvar, used, prefix="")
     for sp in mech.species
         observe(Symbol(sp.name), cvar[sp.id], ChemUnits.conc)
     end
+    complete || return obs
     total = observe(:n_total, sum(values(nvar)), ChemUnits.mol)
     has_mass = all(s -> isfinite(s.molecular_weight) && s.molecular_weight > 0, mech.species)
     if has_mass

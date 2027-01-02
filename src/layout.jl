@@ -21,7 +21,7 @@ struct _StateLayout
     slots::Vector{_SpeciesSlot}
     gas::Dict{String,_SpeciesSlot}
     vacancies::Vector{_SpeciesSlot}
-    bulk_volumes::Dict{Symbol,Float64}
+    bulk_volumes::Dict{Symbol,Union{Float64,Nothing}}
 end
 
 function _geometry(config, volume, reference_volume)
@@ -40,7 +40,8 @@ Return the dynamic species in actual MTK order. Each entry of `slots` gives
 `kind`, `phase`, `instance`, `species`, `index`, `variable` and `unit=:mol`.
 The fixed gas `volume` (nothing without gas or at constant pressure) and
 `reference_volume` are in m³. Explicit bulk installations also expose
-`bulk_volumes` in m³ by instance ID. Reference volume defaults to 1 m³.
+`bulk_volumes` by instance ID, with m³ for fixed volumes and `nothing` for
+variable volumes. Use `volume(sol; instance)` for the latter. Reference volume defaults to 1 m³.
 `normalized` marks a fixed box with no specified physical size.
 """
 function state_layout(sys::ModelingToolkit.AbstractSystem)
@@ -92,15 +93,17 @@ function _scale(layout, slot)
 end
 
 """
-    solver_abstol(x, tol; basis=:legacy)
+    solver_abstol(x, tol; basis=:legacy, initial_volumes=nothing)
 
 Convert a scalar, solver-order vector or named tuple of tolerances to solver
 units. For example, `(default=1e-10, phase=Dict(:gas=>1e-12),
 species=Dict((:gas,:gas,"OH")=>1e-18))`. Species override phases.
 The default converts local concentration tolerances using each bulk instance's
-volume. Use `basis=:mol` for raw tolerances. Constant pressure always uses mol.
+initial volume. For variable bulk volumes supply `initial_volumes=u0.volumes`.
+Problem construction does this automatically. Use `basis=:mol` for raw tolerances.
+The legacy constant-pressure gas path always uses mol.
 """
-function solver_abstol(x, tol; basis=:legacy)
+function solver_abstol(x, tol; basis=:legacy, initial_volumes=nothing)
     basis in (:legacy, :mol) || throw(ArgumentError("abstol_basis must be :legacy or :mol"))
     sys = x isa ModelingToolkit.AbstractSystem ? x : extract_system(x)
     layout = state_layout(sys)
@@ -131,15 +134,22 @@ function solver_abstol(x, tol; basis=:legacy)
     end
     if basis === :legacy
         for s in layout.slots
-            values[s.index] *= _scale(layout, s)
+            if !isempty(layout.bulk_volumes)
+                volumes = isnothing(initial_volumes) ? layout.bulk_volumes : initial_volumes
+                V = volumes[s.instance]
+                isnothing(V) && throw(ArgumentError("$(s.instance) needs initial_volumes or basis=:mol"))
+                values[s.index] *= V
+            else
+                values[s.index] *= _scale(layout,s)
+            end
         end
     end
     all(v -> isfinite(v) && v >= 0, values) || throw(ArgumentError("invalid absolute tolerance"))
     return values
 end
 
-function _tolerance_options(x, abstol, basis)
+function _tolerance_options(x, abstol, basis; initial_volumes=nothing)
     isnothing(abstol) && return (;)
-    tol = solver_abstol(x, abstol; basis)
+    tol = solver_abstol(x, abstol; basis, initial_volumes)
     return (; abstol=all(==(first(tol)), tol) ? first(tol) : tol)
 end

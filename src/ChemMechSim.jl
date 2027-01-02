@@ -73,6 +73,8 @@ include("batch_inputs.jl")
 include("bulk_kinetics.jl")
 include("bulk_consistency.jl")
 export BulkReaction, BulkRate, BulkThermo, EquilibriumReverse, bulk_rates, check_thermodynamic_consistency
+include("bulk_geometry.jl")
+export Implicit, Dynamic, Reservoir, PartialMolarVolume, FixedPressure, SharedPressure
 include("bulk_reactor.jl")
 include("bulk_inputs.jl")
 import .Interfaces: coverage
