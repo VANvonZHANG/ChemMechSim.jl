@@ -11,6 +11,7 @@ else
     timed_include("test_reaction.jl")
     timed_include("test_species.jl")
     timed_include("test_mechanism.jl")
+    timed_include("test_bulk_phases.jl")
     timed_include("test_config.jl")
     timed_include("test_stubs.jl")
     timed_include("test_validation.jl")

@@ -37,7 +37,10 @@ include("data/elements.jl")      # atomic masses + molecular_weight
 export molecular_weight, ATOMIC_MASSES
 
 import Catalyst: species, reactions
+include("data/bulks.jl")
 include("data/phases.jl")
+export AbstractPhase, AbstractBulkPhase, AbstractInterfacePhase, BulkPhase,
+       LiquidPhase, SolidPhase, GenericBulkPhase, bulk_instances
 include("data/mechanism.jl")      # Mechanism
 include("data/thermo_queries.jl")
 include("data/gas_rates.jl")

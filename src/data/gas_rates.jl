@@ -18,6 +18,7 @@ end
 
 "Gas reaction progress in mol/(m³ s) for concentrations in gas declaration order."
 function gas_rates(mech::Mechanism, C::AbstractVector, T::Real)
+    isnothing(mech.gas_id) && throw(ArgumentError("gas_rates requires a gas phase"))
     length(C) == length(mech.species) || throw(ArgumentError("expected one concentration per gas species"))
     T > 0 && isfinite(T) || throw(ArgumentError("invalid gas temperature"))
     c = Dict(s.id=>v for (s,v) in zip(mech.species,C))

@@ -25,6 +25,14 @@ Irreversible
 ExplicitReverse
 ThermoReverse
 Mechanism
+AbstractPhase
+AbstractBulkPhase
+BulkPhase
+AbstractInterfacePhase
+LiquidPhase
+SolidPhase
+GenericBulkPhase
+bulk_instances
 phases
 species
 reactions

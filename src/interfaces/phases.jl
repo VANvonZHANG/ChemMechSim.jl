@@ -16,13 +16,17 @@ function _positive(value, unit, label)
 end
 
 "A named reference to the original gas mechanism."
-struct GasPhase
+struct GasPhase <: ChemMechSim.AbstractBulkPhase
     id::Symbol
     mech::Mechanism
+    function GasPhase(id, mech::Mechanism)
+        isnothing(mech.gas_id) && throw(ArgumentError("cannot create gas $id without a gas definition"))
+        new(id, mech)
+    end
 end
 
 "An ideal site pool with a fixed site density in mol/m²."
-struct SurfacePhase
+struct SurfacePhase <: ChemMechSim.AbstractInterfacePhase
     id::Symbol
     site_density::Float64
     definition::Union{Nothing,ChemMechSim.SurfaceDefinition}

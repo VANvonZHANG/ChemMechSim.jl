@@ -20,6 +20,7 @@ makedocs(;
         "Ignition tutorial" => "tutorial_ignition.md",
         "Atmospheric box tutorial" => "tutorial_atmospheric.md",
         "Reactor modes" => "reactors.md",
+        "Bulk phases" => "bulk.md",
         "Migrating to mol" => "mol_state.md",
         "Gas and wall chemistry" => "interfaces.md",
         "Mechanism format" => "mechanism_format.md",
