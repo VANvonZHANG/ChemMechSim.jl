@@ -71,7 +71,8 @@ import .Interfaces: initial_state, surface_rates, surface_coverages, diagnostics
 export initial_state, surface_rates, surface_coverages, diagnostics
 include("batch_inputs.jl")
 include("bulk_kinetics.jl")
-export BulkReaction, BulkRate, BulkThermo, EquilibriumReverse, bulk_rates
+include("bulk_consistency.jl")
+export BulkReaction, BulkRate, BulkThermo, EquilibriumReverse, bulk_rates, check_thermodynamic_consistency
 include("bulk_reactor.jl")
 include("bulk_inputs.jl")
 import .Interfaces: coverage

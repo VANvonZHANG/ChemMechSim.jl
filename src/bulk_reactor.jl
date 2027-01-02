@@ -2,6 +2,7 @@ struct _BulkSystem{S}
     sys::S
     mech::Mechanism
     instances::Vector{_BulkInstance}
+    consistency::Symbol
     forward_params::Dict{Tuple{Symbol,Int},Symbol}
 end
 
@@ -37,29 +38,7 @@ function _fixed_volumes(instances, volume, reference_volume)
     return (; volumes, ref, normalized)
 end
 
-function _check_bulk_network(def)
-    for sp in def.species
-        sp.role === :dynamic || throw(ArgumentError("$(def.id) $(sp.name) requires a dynamic species"))
-    end
-    for (j, rx) in enumerate(def.reactions)
-        label = "$(def.id) reaction $j"
-        rev = rx.reverse_policy
-        rev isa Union{Irreversible,ExplicitReverse} ||
-            throw(ArgumentError("$label requires an explicit reverse rate for reversible bulk chemistry"))
-        for kin in (rev isa ExplicitReverse ? (rx.kinetics, rev.rate) : (rx.kinetics,))
-            kin isa ElementaryArrhenius ||
-                throw(ArgumentError("$label requires ElementaryArrhenius kinetics"))
-            all(isfinite, (kin.A, kin.b, kin.Ea)) && kin.A >= 0 ||
-                throw(ArgumentError("$label has invalid Arrhenius parameters"))
-        end
-        isempty(rx.meta.orders) || throw(ArgumentError("$label requires mass-action orders"))
-        for side in (rx.reactants, rx.products), x in values(side)
-            isfinite(x) && x > 0 || throw(ArgumentError("$label has invalid stoichiometry $x"))
-        end
-    end
-end
-
-function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, eos)
+function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, eos, consistency)
     if ismissing(gas)
         gas = isnothing(m.gas_id) ? nothing : (phase=m.gas_id,)
     end
@@ -73,14 +52,14 @@ function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, e
     for inst in instances
         def = _definition(m, inst.phase)
         isempty(def.species) && throw(ArgumentError("$(inst.id) has no species"))
-        def === m || _check_bulk_network(def)
+        _check_bulk_network(m,def)
         _check_bulk_fields(inst, def)
     end
-    model = _lower_bulks(m, instances, geom, checks)
+    model = _lower_bulks(m, instances, geom, checks, consistency)
     return BatchReactor(model, name)
 end
 
-function _lower_bulks(m, instances, geom, checks)
+function _lower_bulks(m, instances, geom, checks, consistency)
     t, D = ModelingToolkit.t, ModelingToolkit.D
     T = rate_param(:T, 298.15, ChemUnits.temp)
     tcx = make_thermo_ctx(T, m)
@@ -113,7 +92,7 @@ function _lower_bulks(m, instances, geom, checks)
             push!(_needs_P(m) ? eqs : obs, P ~ sum(values(nvar))*tcx.R*T/V)
         end
         meff = Any[]
-        progress = _volume_progress(m, def.reactions, cvar, V, P, tcx, MechanismConfig(), meff; offset)
+        progress = _volume_progress(m, def.reactions, cvar, V, P, tcx, MechanismConfig(), meff; offset, def)
         for sp in def.species
             push!(eqs, D(nvar[sp.id]) ~ _species_rhs(sp.id, def, progress))
         end
@@ -141,5 +120,5 @@ function _lower_bulks(m, instances, geom, checks)
     gas = Dict(s.species => s for s in slots if s.kind === :gas)
     layout = _StateLayout(gas_volume, geom.ref, geom.normalized, gas_volume, slots,
                           gas, _SpeciesSlot[], geom.volumes)
-    return _BulkSystem(ModelingToolkit.setmetadata(sys, _StateLayout, layout), m, instances, forward)
+    return _BulkSystem(ModelingToolkit.setmetadata(sys, _StateLayout, layout), m, instances, consistency, forward)
 end

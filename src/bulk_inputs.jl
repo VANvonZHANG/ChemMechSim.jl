@@ -192,10 +192,15 @@ function build_problem(r::_BulkBatch, tspan; u0=nothing, temperature=nothing, pa
         isfinite(n) && n >= 0 || throw(ArgumentError("invalid initial amount for $(s.instance) $(s.species)"))
         push!(inputs, s.variable => n)
     end
-    if !isempty(layout.gas)
-        id = first(values(layout.gas)).instance
-        n = sum(u0[id,sp] for sp in keys(layout.gas))
-        _gas_pressure(id, n, r.phase.mech.gas_constant, u0.temperature, layout.volume)
+    overrides = Dict(params)
+    for inst in r.phase.instances
+        m = r.phase.mech
+        def = _definition(m,inst.phase)
+        V = layout.bulk_volumes[inst.id]
+        pressure = def === m ? _gas_pressure(inst.id, sum(u0[inst.id,s.name] for s in def.species),
+                                              m.gas_constant,u0.temperature,V) : nothing
+        _check_initial_handlers(m,def,u0,inst.id,V,pressure)
+        _phase_consistency(m,def,inst.id,u0.temperature,r.phase.consistency; overrides, pressure)
     end
     tol = solver_abstol(sys, negative_tolerance; basis=abstol_basis)
     invalid(u,p,t) = any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u))

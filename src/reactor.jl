@@ -3,7 +3,9 @@ struct ChemPhaseSystem
     sys::Any          # an mtkcompile'd ModelingToolkit.ODESystem
     mech::Mechanism
     config::MechanismConfig
+    consistency::Union{Nothing,Symbol}
 end
+ChemPhaseSystem(sys, mech, config) = ChemPhaseSystem(sys, mech, config, nothing)
 
 "Build a ChemPhaseSystem from a Mechanism (lowers with the given config).
  `checks` is forwarded to `lower_to_mtk` (default true; pass false for large
@@ -11,8 +13,12 @@ end
  validator — the equations are dimensionally correct, the check just cannot
  fold the long ifelse(T<=Tmid,...) chains). See examples/aramco_ignition.jl."
 function ChemPhaseSystem(mech::Mechanism; config::MechanismConfig=MechanismConfig(),
-                         checks::Bool=true, volume=nothing, reference_volume=nothing)
-    return ChemPhaseSystem(lower_to_mtk(mech; config=config, checks=checks, volume, reference_volume), mech, config)
+                         checks::Bool=true, volume=nothing, reference_volume=nothing, consistency=nothing)
+    if _uses_bulk_models(mech) || !isnothing(consistency)
+        _check_bulk_network(mech,mech)
+        consistency = something(consistency,:warn)
+    end
+    return ChemPhaseSystem(lower_to_mtk(mech; config, checks, volume, reference_volume), mech, config, consistency)
 end
 
 "Build a ChemPhaseSystem from a Catalyst ReactionSystem (imports, then lowers)."
@@ -68,7 +74,8 @@ function BatchReactor(mech::Mechanism;
         state_basis::Symbol=:concentration,
         checks::Bool=true,
         name::Symbol=:batch, surfaces=nothing, site_balance=:explicit,
-        volume=nothing, reference_volume=nothing, gas=missing, bulks=nothing)
+        volume=nothing, reference_volume=nothing, gas=missing, bulks=nothing, consistency=nothing)
+    consistency in (nothing,:warn,:error,:off) || throw(ArgumentError("invalid consistency mode $consistency"))
     if !isempty(mech.surfaces) && isnothing(surfaces)
         _require_gas_selection(mech)
     end
@@ -81,9 +88,10 @@ function BatchReactor(mech::Mechanism;
             eos in (:off, :ideal_gas) && thermo_data === :none &&
             reverse_rate === :irreversible && site_balance === :explicit ||
             throw(ArgumentError("bulk instances require isothermal, fixed-volume kinetics"))
-        return _install_bulks(mech, gas, bulks; name, checks, volume, reference_volume, eos)
+        return _install_bulks(mech, gas, bulks; name, checks, volume, reference_volume, eos, consistency=something(consistency,:warn))
     end
     if !isnothing(surfaces) && !isempty(surfaces)
+        isnothing(consistency) || throw(ArgumentError("consistency requires bulk or gas-only installation"))
         return _install(mech, surfaces; name, mode, energy, constraint, eos, state_basis,
                         thermo_data, reverse_rate, checks, site_balance, volume, reference_volume)
     end
@@ -98,7 +106,7 @@ function BatchReactor(mech::Mechanism;
                         thermo_data=thermo_data, reverse_rate=reverse_rate,
                         state_basis=state_basis) :
         convenience_config(mode)
-    phase = ChemPhaseSystem(mech; config=config, checks=checks, volume, reference_volume)
+    phase = ChemPhaseSystem(mech; config, checks, volume, reference_volume, consistency)
     return BatchReactor(phase, name)
 end
 

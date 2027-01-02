@@ -146,6 +146,16 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
         isnothing(layout.initial_volume) || isapprox(V0, layout.initial_volume; rtol=1e-10) ||
             throw(ArgumentError("initial volume conflicts with gas amounts, temperature and pressure"))
     end
+    if !isnothing(phase.consistency)
+        m = phase.mech
+        id = Symbol(m.gas_id)
+        values = Dict((k isa Symbol ? k : getname(k))=>x for (k,x) in params)
+        overrides = Dict((id,j)=>values[Symbol("k_",j,"_A")] for j in eachindex(m.reactions)
+                         if haskey(values,Symbol("k_",j,"_A")))
+        P = isnothing(layout.volume) ? something(P0,P_STD) :
+            m.gas_constant*T0*sum(last(inputs[j]) for j in eachindex(layout.slots))/layout.volume
+        _phase_consistency(m,m,id,T0,phase.consistency; overrides,pressure=P)
+    end
     pairs = [inputs; params]
     strategy = _normalize_jac_strategy(jac, jac_chunked, jac_strategy)
     # Resolve :auto: prefer :reaction_sharded (the only analytic path that scales to large

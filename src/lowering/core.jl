@@ -58,10 +58,10 @@ function _bulk_observations(mech, nvar, cvar, used, prefix="")
 end
 
 function _volume_progress(mech, reactions, cvar, V, P, tcx, config, meff_eqs;
-                          interfaces=nothing, offset=0)
+                          interfaces=nothing, offset=0, def=mech)
     meff_cache = Dict{Vector{Float64},Any}()
     return [interfaces !== nothing && haskey(interfaces.replaced, j) ? nothing :
-            V * lower_reaction(rx, mech, cvar, tcx.T, config, offset+j,
+            V * lower_reaction(rx, def, cvar, tcx.T, config, offset+j,
                 RateCtx(mech, cvar, tcx.T, offset+j, effective_order(rx), tcx.R, tcx.P_std,
                         tcx.coeff_cache, P, meff_eqs, meff_cache))
             for (j, rx) in enumerate(reactions)]
