@@ -11,34 +11,7 @@ extract_system(model::_BulkSystem) = model.sys
 Base.show(io::IO, r::_BulkBatch) =
     print(io, "BatchReactor(:$(r.name), isothermal, instances=$(length(r.phase.instances)))")
 
-function _fixed_volumes(instances, volume, reference_volume)
-    ref = Interfaces._positive(something(reference_volume, 1.0), ChemUnits.vol, "reference_volume")
-    single = length(instances) == 1
-    !single && !isnothing(volume) &&
-        throw(ArgumentError("specify volume separately for each instance"))
-    volumes = Dict{Symbol,Float64}()
-    normalized = false
-    for (; id, state) in instances
-        count(!isnothing, (volume, get(state,:volume,nothing), get(state,:volume_ratio,nothing))) <= 1 ||
-            throw(ArgumentError("$id has conflicting volume sources"))
-        if haskey(state, :volume_ratio)
-            ratio = Interfaces._positive(state.volume_ratio, u"1", "$id volume_ratio")
-            size = ratio * ref
-            normalized |= isnothing(reference_volume)
-        elseif haskey(state, :volume) || !isnothing(volume)
-            size = get(state, :volume, volume)
-        elseif single
-            size = ref
-            normalized = isnothing(reference_volume)
-        else
-            throw(ArgumentError("$id requires volume or volume_ratio in a multi-instance batch"))
-        end
-        volumes[id] = Interfaces._positive(size, ChemUnits.vol, "$id volume")
-    end
-    return (; volumes, ref, normalized)
-end
-
-function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, eos, consistency)
+function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, eos, constraint, total_volume, consistency)
     if ismissing(gas)
         gas = isnothing(m.gas_id) ? nothing : (phase=m.gas_id,)
     end
@@ -48,15 +21,52 @@ function _install_bulks(m, gas, bulks; name, checks, volume, reference_volume, e
     instances = bulk_instances(m; gas, bulks)
     isnothing(gas) && eos === :ideal_gas &&
         throw(ArgumentError("eos=:ideal_gas requires a gas instance"))
-    geom = _fixed_volumes(instances, volume, reference_volume)
     for inst in instances
         def = _definition(m, inst.phase)
         isempty(def.species) && throw(ArgumentError("$(inst.id) has no species"))
         _check_bulk_network(m,def)
         _check_bulk_fields(inst, def)
     end
+    geom = _bulk_geometry(m, instances, volume, reference_volume, total_volume, constraint)
     model = _lower_bulks(m, instances, geom, checks, consistency)
     return BatchReactor(model, name)
+end
+
+function _observe!(obs,name,expr,unit)
+    t = ModelingToolkit.t
+    v = _attach_unit(only(@variables ($(name))(t)),unit)
+    push!(obs,v ~ expr)
+end
+
+function _geometry_expressions(m,geom,amounts,tcx,bindings,eqs)
+    t = ModelingToolkit.t
+    volumes, pressures = Dict{Symbol,Num}(), Dict{Symbol,Num}()
+    for (id,plan) in geom.plans
+        if plan.pressure isa FixedPressure
+            p = _at_time(plan.pressure.value,_si_value(t,:SI_time,u"s"))
+            pressures[id] = p*rate_param(:SI_pressure,1.,ChemUnits.press)
+        end
+        plan.volume isa Union{_GasEOS,_RemainingVolume} && continue
+        volumes[id] = _volume_expression(plan,t,amounts[id],_definition(m,plan.phase),bindings)
+    end
+    gas = geom.gas
+    if !isnothing(gas)
+        source = geom.plans[gas].volume
+        nRT = sum(values(amounts[gas]))*tcx.R*tcx.T
+        if source isa _RemainingVolume
+            total = rate_param(:V_total,source.total,ChemUnits.vol)
+            volumes[gas] = isempty(volumes) ? total : total - sum(values(volumes))
+        elseif source isa _GasEOS
+            volumes[gas] = nRT/pressures[gas]
+        end
+        source isa _GasEOS || (pressures[gas] = nRT/volumes[gas])
+    end
+    for (id,plan) in geom.plans
+        plan.pressure isa SharedPressure && (pressures[id] = pressures[gas])
+        plan.volume isa Float64 || _observe!(eqs,_volume_name(plan),volumes[id],ChemUnits.vol)
+        haskey(pressures,id) && _observe!(eqs,_pressure_name(plan,geom),pressures[id],ChemUnits.press)
+    end
+    return volumes,pressures
 end
 
 function _lower_bulks(m, instances, geom, checks, consistency)
@@ -64,46 +74,58 @@ function _lower_bulks(m, instances, geom, checks, consistency)
     T = rate_param(:T, 298.15, ChemUnits.temp)
     tcx = make_thermo_ctx(T, m)
     eqs, obs, bindings = Equation[], Equation[], Pair[]
-    variables = Dict{Tuple{Symbol,SpeciesID},Num}()
+    amounts = Dict{Symbol,Dict{SpeciesID,Num}}()
     forward = Dict{Tuple{Symbol,Int},Symbol}()
     reserved = Set(Symbol(sp.name) for i in instances for sp in species(m; phase=i.phase))
-    offset = 0
-    gas_volume = nothing
-    for (i, inst) in enumerate(instances)
-        def = _definition(m, inst.phase)
-        isgas = def === m
-        prefix = "bulk_$(i)_"
-        V = _attach_unit(only(@parameters ($(Symbol(prefix, :V)))), ChemUnits.vol)
-        push!(bindings, V => geom.volumes[inst.id])
-        nvar = Dict{SpeciesID,Num}()
-        for (k, sp) in enumerate(def.species)
-            name = Symbol("n_", prefix, k)
+    for inst in instances
+        plan = geom.plans[inst.id]
+        nvar = amounts[inst.id] = Dict{SpeciesID,Num}()
+        for (k,sp) in enumerate(species(m; phase=inst.phase))
+            sp.id == plan.reservoir && continue
+            name = Symbol("n_", plan.prefix, k)
             while name in reserved
                 name = Symbol("raw_", name)
             end
-            n = _attach_unit(only(@species ($(name))(t)), ChemUnits.mol)
-            variables[inst.id, sp.id] = nvar[sp.id] = n
+            nvar[sp.id] = _attach_unit(only(@species ($(name))(t)), ChemUnits.mol)
         end
-        cvar = Dict(id => n/V for (id,n) in nvar)
-        P = nothing
-        if isgas
-            gas_volume = geom.volumes[inst.id]
-            P = _attach_unit(only(@variables P(t)), ChemUnits.press)
-            push!(_needs_P(m) ? eqs : obs, P ~ sum(values(nvar))*tcx.R*T/V)
+    end
+    volumes, pressures = _geometry_expressions(m,geom,amounts,tcx,bindings,eqs)
+    offset = 0
+    for inst in instances
+        id = inst.id
+        plan = geom.plans[id]
+        def = _definition(m,inst.phase)
+        V, P = volumes[id], get(pressures,id,nothing)
+        nvar = amounts[id]
+        cvar = Dict(sid => n/V for (sid,n) in nvar)
+        if !isnothing(plan.reservoir)
+            name = Symbol(plan.prefix,:reservoir)
+            fixed = _attach_unit(only(@parameters ($(name))),ChemUnits.conc)
+            push!(bindings,fixed=>plan.concentration)
+            cvar[plan.reservoir] = fixed
         end
         meff = Any[]
-        progress = _volume_progress(m, def.reactions, cvar, V, P, tcx, MechanismConfig(), meff; offset, def)
+        progress = _volume_progress(m,def.reactions,cvar,V,P,tcx,MechanismConfig(),meff; offset,def)
         for sp in def.species
-            push!(eqs, D(nvar[sp.id]) ~ _species_rhs(sp.id, def, progress))
+            rhs = _species_rhs(sp.id, def, progress)
+            if sp.id == plan.reservoir
+                supply = _attach_unit(only(@variables ($(_supply_name(plan)))(t)),ChemUnits.mol)
+                push!(eqs, D(supply) ~ -rhs)
+                _observe!(obs,_exchange_name(plan),-rhs,u"mol/s")
+            else
+                push!(eqs, D(nvar[sp.id]) ~ rhs)
+            end
         end
         append!(eqs, meff)
-        append!(obs, _bulk_observations(def, nvar, cvar, Set([getname(V)]), prefix))
+        used = Set([_volume_name(plan),_pressure_name(plan,geom),_supply_name(plan),
+                    _exchange_name(plan),Symbol(plan.prefix,:reservoir)])
+        append!(obs, _bulk_observations(def,nvar,cvar,used,plan.prefix; complete=_complete(plan)))
         for (j, rx) in enumerate(def.reactions)
-            rx.kinetics isa ElementaryArrhenius && (forward[inst.id, j] = Symbol("k_", offset+j, "_A"))
+            rx.kinetics isa ElementaryArrhenius && (forward[id,j] = Symbol("k_", offset+j, "_A"))
         end
         offset += length(def.reactions)
     end
-    sys = _compile_amounts(eqs, obs, bindings, checks, !isnothing(gas_volume), tcx)
+    sys = _compile_amounts(eqs, obs, bindings, checks, !isnothing(geom.gas), tcx)
     vars = ModelingToolkit.unknowns(sys)
     rows = Dict(v => i for (i,v) in pairs(vars))
     slots = _SpeciesSlot[]
@@ -111,14 +133,19 @@ function _lower_bulks(m, instances, geom, checks, consistency)
         def = _definition(m, inst.phase)
         kind = def === m ? :gas : :bulk
         for sp in def.species
-            i = rows[ModelingToolkit.unwrap(variables[inst.id, sp.id])]
+            sp.id == geom.plans[inst.id].reservoir && continue
+            i = rows[ModelingToolkit.unwrap(amounts[inst.id][sp.id])]
             push!(slots, _SpeciesSlot(kind, inst.phase, inst.id, sp.name, i, vars[i], :mol,
                                       sp.name, sp.molecular_weight, 0, NaN, NaN))
         end
     end
     sort!(slots; by=s -> s.index)
     gas = Dict(s.species => s for s in slots if s.kind === :gas)
-    layout = _StateLayout(gas_volume, geom.ref, geom.normalized, gas_volume, slots,
-                          gas, _SpeciesSlot[], geom.volumes)
-    return _BulkSystem(ModelingToolkit.setmetadata(sys, _StateLayout, layout), m, instances, consistency, forward)
+    fixed = Dict(id=>(p.volume isa Float64 ? p.volume : nothing) for (id,p) in geom.plans)
+    gas_volume = get(fixed,geom.gas,nothing)
+    layout = _StateLayout(gas_volume,geom.ref,geom.normalized,gas_volume,slots,
+                          gas,_SpeciesSlot[],fixed)
+    sys = ModelingToolkit.setmetadata(sys,_BulkGeometry,geom)
+    sys = ModelingToolkit.setmetadata(sys,_StateLayout,layout)
+    return _BulkSystem(sys,m,instances,consistency,forward)
 end

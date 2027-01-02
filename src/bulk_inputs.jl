@@ -5,6 +5,8 @@ struct _BulkState
     amounts::Dict{Tuple{Symbol,String},Float64}
     temperature::Float64
     phases::Dict{Symbol,Symbol}
+    volumes::Dict{Symbol,Float64}
+    pressures::Dict{Symbol,Float64}
 end
 
 Base.getindex(s::_BulkState, instance, name) = s.amounts[Symbol(instance), String(name)]
@@ -20,8 +22,16 @@ end
 
 function _check_bulk_fields(inst, def)
     allowed = (_BULK_INPUTS..., :temperature)
-    def isa Mechanism || _check_fields(inst.id, def.state, allowed)
-    _check_fields(inst.id, inst.state, (allowed..., :volume, :volume_ratio))
+    if !(def isa Mechanism)
+        _check_fields(inst.id, def.state, allowed)
+        _check_initial_pressure(inst.id,def.state)
+    end
+    _check_fields(inst.id, inst.state, (allowed..., :volume, :volume_ratio, :solvent, :volume_min, :initial_volume))
+end
+
+function _check_initial_pressure(id, state)
+    get(state,:pressure,nothing) isa Union{FixedPressure,SharedPressure} &&
+        throw(ArgumentError("$id install a pressure model on the instance, initial pressure must be a scalar"))
 end
 
 function _declared_state(m::Mechanism)
@@ -58,10 +68,10 @@ function _bulk_values(id, basis, raw, unit, species)
     end
     unknown = setdiff(keys(table), [s.name for s in species])
     isempty(unknown) || throw(ArgumentError("$label has unknown species $unknown"))
-    return [get(table, sp.name, 0.0) for sp in species]
+    return table
 end
 
-function _fraction_amounts!(x, basis, species, id, opts, V, gas_scale)
+function _fractions!(x,basis,species,id)
     if basis === :mass_fractions
         for (i, sp) in enumerate(species)
             iszero(x[i]) && continue
@@ -71,19 +81,7 @@ function _fraction_amounts!(x, basis, species, id, opts, V, gas_scale)
     end
     total = sum(x)
     isfinite(total) && total > 0 || throw(ArgumentError("$id $basis requires a positive finite sum"))
-    haskey(opts,:total_amount) && haskey(opts,:total_concentration) &&
-        throw(ArgumentError("$id conflicting fraction scales"))
-    scale = if haskey(opts, :total_amount)
-        Interfaces._positive(opts.total_amount, ChemUnits.mol, "$id total_amount")
-    elseif haskey(opts, :total_concentration)
-        Interfaces._positive(opts.total_concentration, ChemUnits.conc, "$id total_concentration") * V
-    elseif !isnothing(gas_scale)
-        gas_scale
-    else
-        throw(ArgumentError("$id $basis requires total_amount, total_concentration or gas pressure"))
-    end
-    isfinite(scale) && scale > 0 || throw(ArgumentError("$id invalid fraction scale $scale"))
-    x .= (x ./ total) .* scale
+    x ./= total
 end
 
 function _gas_pressure(id, n, R, T, V)
@@ -98,7 +96,26 @@ function _check_value(id,label,given,actual)
     return actual
 end
 
-function _bulk_composition(m, inst, V, ref, T, override)
+function _initial_volume(plan, t, n, P, RT, occupied)
+    source = plan.volume
+    if source isa PartialMolarVolume
+        _valid_background(plan,_at_time(source.background,t)) ||
+            throw(ArgumentError("$(plan.instance) invalid background volume"))
+    end
+    V = if source isa _RemainingVolume
+        source.total - occupied
+    elseif source isa _GasEOS
+        sum(n)*RT/P
+    else
+        _local_volume(source,t,n)
+    end
+    V = Interfaces._positive(V,ChemUnits.vol,"$(plan.instance) volume")
+    isnothing(plan.minimum) || V > plan.minimum ||
+        throw(ArgumentError("$(plan.instance) initial volume $V must exceed volume_min $(plan.minimum)"))
+    return _check_value(plan.instance,"initial_volume",plan.initial_volume,V)
+end
+
+function _bulk_composition(m,inst,plan,ref,T,t,override,occupied)
     id = inst.id
     def = _definition(m, inst.phase)
     declared = _declared_state(def)
@@ -109,37 +126,89 @@ function _bulk_composition(m, inst, V, ref, T, override)
     basis = only(k for k in _COMPOSITION_KEYS if haskey(layer,k))
     fractions = basis in (:mole_fractions, :mass_fractions)
     unit = fractions ? u"1" : basis === :amounts ? ChemUnits.mol : ChemUnits.conc
-    x = _bulk_values(id, basis, layer[basis], unit, def.species)
-    opts = merge(declared, inst.state, override)
-    P = if haskey(opts, :pressure) && (fractions || haskey(override,:pressure) ||
-                                     haskey(inst.state,:pressure) || selected == length(layers))
-        Interfaces._positive(opts.pressure, ChemUnits.press, "$id pressure")
+    table = _bulk_values(id,basis,layer[basis],unit,def.species)
+    solvent = plan.solvent
+    if solvent isa Dynamic
+        haskey(table,String(solvent.species)) ||
+            throw(ArgumentError("$id missing dynamic solvent $(solvent.species) in $basis"))
+    elseif solvent isa Reservoir
+        !haskey(table,String(solvent.species)) ||
+            throw(ArgumentError("$id reservoir $(solvent.species) cannot have an initial amount"))
     end
-    if fractions
-        gas_scale = def === m && !isnothing(P) ? P * V / (m.gas_constant * T) : nothing
-        _fraction_amounts!(x, basis, def.species, id, opts, V, gas_scale)
+    fractions && !_complete(plan) &&
+        throw(ArgumentError("$id fractions require complete composition"))
+    members = [sp for sp in def.species if sp.id != plan.reservoir]
+    x = [get(table,s.name,0.) for s in members]
+    names = Tuple(Symbol(s.name) for s in members)
+    opts = merge(declared, inst.state, override)
+    P = if haskey(opts,:pressure) && !(opts.pressure isa Union{FixedPressure,SharedPressure}) &&
+           (fractions || haskey(override,:pressure) || haskey(inst.state,:pressure) || selected == 3)
+        Interfaces._positive(opts.pressure,ChemUnits.press,"$id pressure")
+    end
+    if plan.pressure isa FixedPressure
+        actual = Interfaces._positive(_at_time(plan.pressure.value,t),ChemUnits.press,"$id pressure")
+        P = _check_value(id,"pressure",P,actual)
+    end
+    source = plan.volume
+    V = if source isa Float64 || (source isa Function && applicable(source,t))
+        Interfaces._positive(_local_volume(source,t,nothing),ChemUnits.vol,"$id volume")
+    elseif source isa _RemainingVolume
+        Interfaces._positive(source.total-occupied,ChemUnits.vol,"$id remaining gas volume")
     else
-        for source in layers[1:selected]
-            (haskey(source,:total_amount) || haskey(source,:total_concentration)) &&
+        plan.initial_volume
+    end
+    if source isa PartialMolarVolume
+        bg = Interfaces._nonnegative(_at_time(source.background,t),ChemUnits.vol,"$id background volume")
+        vbar = [source.volumes[name] for name in names]
+    end
+    local_scale = basis === :concentrations
+    if fractions
+        _fractions!(x,basis,members,id)
+        haskey(opts,:total_amount) && haskey(opts,:total_concentration) &&
+            throw(ArgumentError("$id conflicting fraction scales"))
+        scale = if haskey(opts,:total_amount)
+            Interfaces._positive(opts.total_amount,ChemUnits.mol,"$id total_amount")
+        elseif haskey(opts,:total_concentration)
+            local_scale = true
+            Interfaces._positive(opts.total_concentration,ChemUnits.conc,"$id total_concentration")
+        elseif def === m && !isnothing(P) && !isnothing(V)
+            P*V/(m.gas_constant*T)
+        elseif source isa PartialMolarVolume && !isnothing(V)
+            (V-bg)/sum(x .* vbar)
+        else
+            throw(ArgumentError("$id $basis requires a total amount, concentration or initial volume and model"))
+        end
+        isfinite(scale) && scale > 0 || throw(ArgumentError("$id invalid fraction scale $scale"))
+        x .*= scale
+    else
+        for inputs in layers[1:selected]
+            (haskey(inputs,:total_amount) || haskey(inputs,:total_concentration)) &&
                 throw(ArgumentError("$id $basis conflicts with a fraction scale"))
         end
-        x .*= basis === :concentrations ? V : basis === :inventories ? ref : 1.0
+        basis === :inventories && (x .*= ref)
     end
-    all(isfinite, x) || throw(ArgumentError("$id nonfinite amounts after conversion from $basis"))
+    if local_scale
+        if isnothing(V) && source isa PartialMolarVolume && bg > 0
+            V = Interfaces._positive(bg/(1-sum(x .* vbar)),ChemUnits.vol,"$id volume closure")
+        end
+        isnothing(V) && throw(ArgumentError("$id $basis needs initial_volume to resolve the volume constraint"))
+        x .*= V
+    end
+    all(isfinite,x) || throw(ArgumentError("$id nonfinite amounts after conversion from $basis"))
+    n = NamedTuple{names}(Tuple(x))
+    actual = _initial_volume(plan,t,n,P,m.gas_constant*T,occupied)
     if def === m
-        actual = _gas_pressure(id, sum(x), m.gas_constant, T, V)
-        isnothing(P) || isapprox(actual, P; rtol=1e-10) ||
-            throw(ArgumentError("$id initial pressure $P conflicts with the gas composition ($actual Pa)"))
+        P = _check_value(id,"initial pressure",P,_gas_pressure(id,sum(x),m.gas_constant,T,actual))
     end
-    return x
+    return n,actual,P
 end
 
-function initial_state(r::_BulkBatch; temperature=nothing, initials=(;), kwargs...)
+function initial_state(r::_BulkBatch; temperature=nothing, initials=(;), t=0., kwargs...)
     model = r.phase
-    layout = state_layout(r)
-    T = _bulk_temperature(model, temperature)
+    geom = _bulk_geometry(model.sys)
+    T = _bulk_temperature(model,temperature)
     initials isa Union{NamedTuple,AbstractDict} || throw(ArgumentError("initials requires an instance table"))
-    overrides = Dict{Symbol,Any}(_phase_id(k, "initials instance")=>v for (k,v) in pairs(initials))
+    overrides = Dict{Symbol,Any}(_phase_id(k,"initials instance")=>v for (k,v) in pairs(initials))
     length(overrides) == length(initials) || throw(ArgumentError("duplicate instance in initials"))
     if !isempty(kwargs)
         isempty(overrides) && length(model.instances) == 1 ||
@@ -147,17 +216,27 @@ function initial_state(r::_BulkBatch; temperature=nothing, initials=(;), kwargs.
         overrides[only(model.instances).id] = (; kwargs...)
     end
     amounts = Dict{Tuple{Symbol,String},Float64}()
-    for inst in model.instances
-        override = pop!(overrides, inst.id, (;))
-        _check_fields(inst.id, override, _BULK_INPUTS)
-        V = layout.bulk_volumes[inst.id]
-        x = _bulk_composition(model.mech, inst, V, layout.reference_volume, T, override)
-        for (sp,n) in zip(species(model.mech; phase=inst.phase), x)
-            amounts[inst.id, sp.name] = n
+    volumes,pressures = Dict{Symbol,Float64}(),Dict{Symbol,Float64}()
+    for inst in Iterators.reverse(model.instances)
+        id = inst.id
+        override = pop!(overrides,id,(;))
+        _check_fields(id,override,_BULK_INPUTS)
+        _check_initial_pressure(id,override)
+        n,V,P = _bulk_composition(model.mech,inst,geom.plans[id],geom.ref,T,t,override,
+                                  id === geom.gas ? sum(values(volumes)) : 0.)
+        volumes[id] = V
+        isnothing(P) || (pressures[id] = P)
+        for (sp,x) in pairs(n)
+            amounts[id,String(sp)] = x
+        end
+    end
+    for (id,plan) in geom.plans
+        if plan.pressure isa SharedPressure
+            pressures[id] = _check_value(id,"shared pressure",get(pressures,id,nothing),pressures[geom.gas])
         end
     end
     isempty(overrides) || throw(ArgumentError("unknown initial instances $(keys(overrides))"))
-    return _BulkState(amounts, T, Dict(i.id=>i.phase for i in model.instances))
+    return _BulkState(amounts,T,Dict(i.id=>i.phase for i in model.instances),volumes,pressures)
 end
 
 function _bulk_parameters(model, temperature, params)
@@ -177,11 +256,41 @@ function _bulk_parameters(model, temperature, params)
     return inputs
 end
 
+function _instance_consistency(m,def,plan,u0,V,P,mode,overrides)
+    id = plan.instance
+    concentrations = if any(_has_bulk_rate,def.reactions)
+        Dict(s.id => s.id == plan.reservoir ? plan.concentration : u0[id,s.name]/V for s in def.species)
+    end
+    return _phase_consistency(m,def,id,u0.temperature,mode; overrides,pressure=P,
+                              reservoir=plan.reservoir,concentrations)
+end
+
+"""
+    check_thermodynamic_consistency(reactor; params=[], mode, initial_inputs...)
+
+Check each installed bulk instance at its initial state. Use the same initial
+inputs as for `initial_state`. The `instances` table reports excluded reservoir
+reactions and the conditions used for each local comparison.
+"""
+function check_thermodynamic_consistency(r::_BulkBatch; params=Pair[], mode=r.phase.consistency, kwargs...)
+    u0 = initial_state(r; kwargs...)
+    _bulk_parameters(r.phase,u0.temperature,params)
+    overrides = Dict(params)
+    m = r.phase.mech
+    instances = Dict{Symbol,NamedTuple}()
+    for (id,plan) in _bulk_geometry(r.phase.sys).plans
+        def = _definition(m,plan.phase)
+        instances[id] = _instance_consistency(m,def,plan,u0,u0.volumes[id],
+                                              get(u0.pressures,id,nothing),mode,overrides)
+    end
+    return (; temperature=u0.temperature, mode, instances)
+end
+
 function build_problem(r::_BulkBatch, tspan; u0=nothing, temperature=nothing, params=Pair[],
                        abstol=1e-12, abstol_basis=:legacy, reltol=1e-8,
-                       negative_tolerance=1e-12, kwargs...)
+                       negative_tolerance=1e-12, callback=nothing, kwargs...)
     if isnothing(u0)
-        u0 = initial_state(r; temperature, kwargs...)
+        u0 = initial_state(r; temperature, t=first(tspan), kwargs...)
     else
         u0 isa _BulkState && isempty(kwargs) && isnothing(temperature) ||
             throw(ArgumentError("pass the result of initial_state as u0 without other initial inputs"))
@@ -198,27 +307,46 @@ function build_problem(r::_BulkBatch, tspan; u0=nothing, temperature=nothing, pa
         isfinite(n) && n >= 0 || throw(ArgumentError("invalid initial amount for $(s.instance) $(s.species)"))
         push!(inputs, s.variable => n)
     end
+    geom = _bulk_geometry(sys)
     overrides = Dict(params)
-    for inst in r.phase.instances
-        m = r.phase.mech
+    m = r.phase.mech
+    initial_volumes = Dict{Symbol,Float64}()
+    for inst in Iterators.reverse(r.phase.instances)
+        id = inst.id
+        plan = geom.plans[id]
         def = _definition(m,inst.phase)
-        V = layout.bulk_volumes[inst.id]
-        pressure = def === m ? _gas_pressure(inst.id, sum(u0[inst.id,s.name] for s in def.species),
-                                              m.gas_constant,u0.temperature,V) : nothing
-        _check_initial_handlers(m,def,u0,inst.id,V,pressure)
-        _phase_consistency(m,def,inst.id,u0.temperature,r.phase.consistency; overrides, pressure)
+        n = (; (Symbol(s.name)=>u0[id,s.name] for s in def.species if s.id != plan.reservoir)...)
+        T = u0.temperature
+        P = get(u0.pressures,id,nothing)
+        if plan.pressure isa FixedPressure
+            expected = Interfaces._positive(_at_time(plan.pressure.value,first(tspan)), ChemUnits.press, "$id pressure")
+            P = _check_value(id,"pressure",P,expected)
+        elseif plan.pressure isa SharedPressure
+            haskey(u0.pressures,geom.gas) || throw(ArgumentError("$id missing shared gas pressure"))
+            P = _check_value(id,"shared pressure",P,u0.pressures[geom.gas])
+        end
+        occupied = id === geom.gas ? sum(values(initial_volumes)) : 0.
+        V = _initial_volume(plan,first(tspan),n,P,m.gas_constant*T,occupied)
+        initial_volumes[id] = _check_value(id,"initial volume",u0.volumes[id],V)
+        if id === geom.gas
+            P = _check_value(id,"pressure",P,_gas_pressure(id,sum(n),m.gas_constant,T,V))
+        end
+        if !isnothing(plan.reservoir)
+            push!(inputs,getproperty(sys,_supply_name(plan))=>0.)
+        end
+        _instance_consistency(m,def,plan,u0,V,P,r.phase.consistency,overrides)
     end
-    tol = solver_abstol(sys, negative_tolerance; basis=abstol_basis)
-    invalid(u,p,t) = any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u))
-    options = _tolerance_options(sys, abstol, abstol_basis)
-    return ODEProblem(sys, inputs, tspan; reltol, isoutofdomain=invalid, options...)
+    tol = solver_abstol(sys,negative_tolerance; basis=abstol_basis,initial_volumes)
+    options = _tolerance_options(sys,abstol,abstol_basis; initial_volumes)
+    domain = _bulk_domain(sys,geom,slots,tol,callback)
+    return ODEProblem(sys,inputs,tspan; reltol,domain...,options...)
 end
 
 build_problem(r::_BulkBatch, u0, tspan; kwargs...) = build_problem(r, tspan; u0, kwargs...)
 
 function simulate(r::_BulkBatch, tspan=(0.,1.); solver=Rodas5P(), kwargs...)
     problem_keys = (_BULK_INPUTS..., :initials, :u0, :temperature, :params, :abstol, :abstol_basis,
-                    :reltol, :negative_tolerance)
+                    :reltol, :negative_tolerance, :callback)
     inputs = (; (k => v for (k,v) in kwargs if k in problem_keys)...)
     prob = build_problem(r, tspan; inputs...)
     return solve(prob, solver; Base.structdiff((; kwargs...), inputs)...)

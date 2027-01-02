@@ -239,12 +239,6 @@ function _numeric_k(kin::BulkRate,T,R,c)
     return k
 end
 
-function _check_initial_handlers(m,def,u0,id,V,P)
-    any(_has_bulk_rate,def.reactions) || return
-    c = [u0[id,sp.name]/V for sp in def.species]
-    bulk_rates(m,c,u0.temperature; phase=def === m ? m.gas_id : def.id, pressure=P)
-end
-
 cp_over_R(::BulkThermo, T::Real) = throw(ArgumentError("BulkThermo supplies only the standard Gibbs energy"))
 h_over_RT(::BulkThermo, T::Real) = throw(ArgumentError("BulkThermo supplies only the standard Gibbs energy"))
 s_over_R(::BulkThermo, T::Real) = throw(ArgumentError("BulkThermo supplies only the standard Gibbs energy"))

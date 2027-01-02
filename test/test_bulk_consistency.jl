@@ -114,6 +114,17 @@ end
     bulks = [(id=id, phase=:aq, volume=1e-3, amounts=(A=1e-3,)) for id in (:fine, :coarse)]
     r = BatchReactor(m; bulks, consistency=:error)
     span = (0., 1.)
+    local_rate = BulkRate(:state, nothing; rate_type_handlers=Dict(:state => _ -> (
+        dependencies=(17,), unit=u"s^-1", basis=:concentration, derivatives=:symbolic, evaluate=c -> c)))
+    rows = [edge(17,3,ExplicitReverse(local_rate); k=2.),edge(3,5,kc(3.)),edge(17,5,kc(6.))]
+    network = Mechanism(; bulks=[LiquidPhase(:aq; species=abc, reactions=rows)])
+    installed = BatchReactor(network; bulks, consistency=:error)
+    results = check_thermodynamic_consistency(installed; temperature=298.15)
+    @test results.instances[:fine].concentrations[17] ≈ 1. rtol=1e-12
+    @test results.instances[:coarse].status === :consistent
+    @test_throws "coarse" build_problem(installed,span; temperature=298.15,
+        initials=(coarse=(amounts=(A=2e-3,),),))
+    @test_throws "coarse" check_thermodynamic_consistency(r; temperature=298.15, params=[(:coarse,1)=>4.])
     @test_throws "coarse" build_problem(r, span; temperature=298.15, params=[(:coarse,1)=>4.])
     @test length(build_problem(r, span; temperature=298.15).u0) == 6
     @test check_thermodynamic_consistency(m; mode=:error).phases[:aq].status === :consistent

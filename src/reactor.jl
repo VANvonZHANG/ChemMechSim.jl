@@ -39,10 +39,13 @@ end
                  state_basis=:concentration, checks=true, name=:batch,
                  surfaces=nothing, site_balance=:explicit, volume=nothing, reference_volume=nothing)
 
-    BatchReactor(mech; gas, bulks, reference_volume)
+    BatchReactor(mech; gas, bulks, reference_volume, total_volume=nothing, consistency=:warn)
 
-Use `bulks` to install fixed-volume instances. Each named tuple gives a phase,
-an optional ID, a volume or volume ratio, and optional initial composition.
+Use `bulks` to install bulk instances. Each named tuple gives a phase,
+an optional ID, geometry and optional initial composition. A bulk volume can
+be fixed, time dependent, a function of time and local amounts, or a
+`PartialMolarVolume`. Set `total_volume` to give the gas the remaining space.
+Install `FixedPressure` or `SharedPressure` on an instance to set current pressure.
 New bulk networks share one temperature. Omit `gas` on gas-free mechanisms.
 
 Both volumes are in m³. The fixed reference volume defaults to 1 m³. Gas volume
@@ -74,21 +77,23 @@ function BatchReactor(mech::Mechanism;
         state_basis::Symbol=:concentration,
         checks::Bool=true,
         name::Symbol=:batch, surfaces=nothing, site_balance=:explicit,
-        volume=nothing, reference_volume=nothing, gas=missing, bulks=nothing, consistency=nothing)
+        volume=nothing, reference_volume=nothing, gas=missing, bulks=nothing, consistency=nothing,
+        total_volume=nothing)
     consistency in (nothing,:warn,:error,:off) || throw(ArgumentError("invalid consistency mode $consistency"))
     if !isempty(mech.surfaces) && isnothing(surfaces)
         _require_gas_selection(mech)
     end
     install_bulks = isnothing(bulks) ? !isempty(mech.bulks) : !isempty(bulks)
-    if install_bulks || !ismissing(gas) || isnothing(mech.gas_id)
+    if install_bulks || !ismissing(gas) || isnothing(mech.gas_id) || !isnothing(total_volume)
         isnothing(surfaces) || isempty(surfaces) ||
             throw(ArgumentError("joint bulk and surface installation is not supported"))
         mode in (nothing, :kinetic, :fixedT) && energy === :isothermal &&
             constraint in (:none, :constant_volume) && state_basis === :concentration &&
             eos in (:off, :ideal_gas) && thermo_data === :none &&
             reverse_rate === :irreversible && site_balance === :explicit ||
-            throw(ArgumentError("bulk instances require isothermal, fixed-volume kinetics"))
-        return _install_bulks(mech, gas, bulks; name, checks, volume, reference_volume, eos, consistency=something(consistency,:warn))
+            throw(ArgumentError("bulk instances require isothermal kinetics"))
+        return _install_bulks(mech, gas, bulks; name, checks, volume, reference_volume, eos,
+                               constraint, total_volume, consistency=something(consistency,:warn))
     end
     if !isnothing(surfaces) && !isempty(surfaces)
         isnothing(consistency) || throw(ArgumentError("consistency requires bulk or gas-only installation"))

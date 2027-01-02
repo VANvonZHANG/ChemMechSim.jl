@@ -80,6 +80,7 @@ include("bulk_inputs.jl")
 import .Interfaces: coverage
 include("queries.jl")
 export amount, concentration, inventory, coverage, volume, mole_fraction, mass_fraction
+export pressure, reservoir_exchange, volume_event
 
 export lower_to_mtk, lower_reaction, rate_param, import_from_catalyst,
        ChemPhaseSystem, BatchReactor, convenience_config,
