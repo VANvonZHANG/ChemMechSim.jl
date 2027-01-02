@@ -12,6 +12,7 @@ else
     timed_include("test_species.jl")
     timed_include("test_mechanism.jl")
     timed_include("test_bulk_phases.jl")
+    timed_include("test_bulk_trajectories.jl")
     timed_include("test_bulk_inputs.jl")
     timed_include("test_config.jl")
     timed_include("test_stubs.jl")
