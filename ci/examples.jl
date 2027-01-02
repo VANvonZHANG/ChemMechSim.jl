@@ -6,6 +6,7 @@ examples = [
     "reactors" => ["demos/batch_reactor", "demos/fixedT_reactor", "demos/adiabatic_reactor",
                    "demos/adiabatic_constP_reactor"],
     "ratelaw_extensibility" => ["demos/custom_ratelaw"],
+    "tutorial_ignition" => ["demos/h2o2_subset"],
     "interfaces" => ["interfaces/cantera_batch", "interfaces/cantera_particles"],
 ]
 
@@ -21,6 +22,6 @@ if !isempty(selected)
     Pkg.instantiate()
     for file in selected
         println("Running ", file)
-        Base.include(Module(), file)
+        Base.include(Module(), joinpath(@__DIR__, "..", file))
     end
 end

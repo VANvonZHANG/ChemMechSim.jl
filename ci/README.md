@@ -18,7 +18,7 @@ Run it before tagging. The manual trigger becomes available once the workflow is
 
 Documenter used to filter PRs by path. It now builds on every PR, merge queue entry, main or master push and tag push.
 On PRs, [examples.jl](examples.jl) runs selected demos when their source or related page changes.
-It covers bulk phases, mol state, reactors, custom rate laws and interfaces. Documenter's doctest policy stays unchanged.
+It covers bulk phases, mol state, reactors, custom rate laws, ignition and interfaces. Documenter's doctest policy stays unchanged.
 New commits cancel outdated PR runs. Preview cleanup, CompatHelper and TagBot retain their triggers.
 
 [plan.py](plan.py) checks both parents of the PR merge commit before it compares the base with the tree under test.
