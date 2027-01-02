@@ -88,7 +88,7 @@ let mech = load_mechanism(_GRI30_YAML)
         jac = ModelingToolkit.calculate_jacobian(sys; sparse=false)
         @test size(jac) == (55, 55)
         code = ChemMechSim._jacobian_code(sys, jac)
-        # Printing this expression creates a multi-gigabyte string.
+        # Check the function directly without rendering the full Jacobian.
         @test code isa Expr && Meta.isexpr(code, :function, 2)
     end
 

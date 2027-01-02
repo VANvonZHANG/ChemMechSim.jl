@@ -11,13 +11,13 @@ end
  validator — the equations are dimensionally correct, the check just cannot
  fold the long ifelse(T<=Tmid,...) chains). See examples/aramco_ignition.jl."
 function ChemPhaseSystem(mech::Mechanism; config::MechanismConfig=MechanismConfig(),
-                         checks::Bool=true)
-    return ChemPhaseSystem(lower_to_mtk(mech; config=config, checks=checks), mech, config)
+                         checks::Bool=true, volume=nothing, reference_volume=nothing)
+    return ChemPhaseSystem(lower_to_mtk(mech; config=config, checks=checks, volume, reference_volume), mech, config)
 end
 
 "Build a ChemPhaseSystem from a Catalyst ReactionSystem (imports, then lowers)."
-function ChemPhaseSystem(rn; config::MechanismConfig=MechanismConfig(), checks::Bool=true)
-    return ChemPhaseSystem(import_from_catalyst(rn); config=config, checks=checks)
+function ChemPhaseSystem(rn; config::MechanismConfig=MechanismConfig(), checks::Bool=true, volume=nothing, reference_volume=nothing)
+    return ChemPhaseSystem(import_from_catalyst(rn); config=config, checks=checks, volume, reference_volume)
 end
 
 "A gas phase or a coupled gas and surface system for simulation."
@@ -31,7 +31,11 @@ end
     BatchReactor(mech; mode=nothing, energy=:isothermal, constraint=:none,
                  eos=:off, thermo_data=:none, reverse_rate=:irreversible,
                  state_basis=:concentration, checks=true, name=:batch,
-                 surfaces=nothing, site_balance=:explicit)
+                 surfaces=nothing, site_balance=:explicit, volume=nothing, reference_volume=nothing)
+
+Both volumes are in m³. The fixed reference volume defaults to 1 m³. Gas volume
+defaults to the reference volume at fixed volume. At constant pressure, `volume`
+specifies the initial size only. Solver species states always use mol.
 
 For a multiphase mechanism, set `surfaces` to a list of instance specifications.
 Each one gives a phase name, an optional unique id and either area per volume
@@ -57,10 +61,11 @@ function BatchReactor(mech::Mechanism;
         reverse_rate::Symbol=:irreversible,
         state_basis::Symbol=:concentration,
         checks::Bool=true,
-        name::Symbol=:batch, surfaces=nothing, site_balance=:explicit)
+        name::Symbol=:batch, surfaces=nothing, site_balance=:explicit,
+        volume=nothing, reference_volume=nothing)
     if !isnothing(surfaces) && !isempty(surfaces)
         return _install(mech, surfaces; name, mode, energy, constraint, eos, state_basis,
-                        thermo_data, reverse_rate, checks, site_balance)
+                        thermo_data, reverse_rate, checks, site_balance, volume, reference_volume)
     end
     if !isempty(mech.surfaces)
         isnothing(surfaces) && _require_gas_selection(mech)
@@ -74,7 +79,7 @@ function BatchReactor(mech::Mechanism;
                         thermo_data=thermo_data, reverse_rate=reverse_rate,
                         state_basis=state_basis) :
         convenience_config(mode)
-    phase = ChemPhaseSystem(mech; config=config, checks=checks)
+    phase = ChemPhaseSystem(mech; config=config, checks=checks, volume, reference_volume)
     return BatchReactor(phase, name)
 end
 

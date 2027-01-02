@@ -13,8 +13,17 @@ using ModelingToolkit: getname
 "Name of a Catalyst/MTK species symbol, as a String."
 _species_name(s) = String(getname(s))
 
-"Import a Catalyst ReactionSystem as a Mechanism (mass-action, numeric-rate subset)."
-function import_from_catalyst(rn)
+"""
+    import_from_catalyst(rn; rate_convention=:chemmechsim)
+
+Import numeric mass-action rates. The default uses the coefficients as supplied.
+With `:catalyst`, divide each rate by the reactant factorials when the network
+enables combinatoric rate laws.
+"""
+function import_from_catalyst(rn; rate_convention=:chemmechsim)
+    rate_convention in (:chemmechsim, :catalyst) ||
+        throw(ArgumentError("rate_convention must be :chemmechsim or :catalyst"))
+    combinatoric = rate_convention === :catalyst && Catalyst.get_combinatoric_ratelaws(rn)
     sps = Catalyst.species(rn)
     species_data = [SpeciesData(id=i, name=_species_name(s)) for (i, s) in enumerate(sps)]
     name_to_id = Dict(_species_name(s) => i for (i, s) in enumerate(sps))
@@ -27,6 +36,12 @@ function import_from_catalyst(rn)
         catch _
             error("import_from_catalyst: non-numeric rate law ($(r.rate)) is not supported; " *
                   "use plain numeric rate constants.")
+        end
+        if combinatoric
+            for ν in r.substoich
+                ν isa Integer || throw(ArgumentError("combinatoric rates require integer stoichiometry"))
+                kval /= factorial(ν)
+            end
         end
         reactants = Dict{SpeciesID,Float64}(
             name_to_id[_species_name(s)] => Float64(nu)

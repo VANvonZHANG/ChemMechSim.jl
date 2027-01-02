@@ -48,9 +48,7 @@ function _param_vjp_blocks(mech::Mechanism, sys, config::MechanismConfig)
     param_syms = ModelingToolkit.parameters(sys)
     flat_of = Dict(p => i for (i, p) in enumerate(param_syms))
     state_idx = _state_name_index(sys)
-    # caller gate (structural, mirrors build_param_vjp): species-concentration states only —
-    # a non-species state (energy T, P-ODE) would get a silently zero adjoint row.
-    @assert isempty(setdiff(Set(keys(state_idx)), Set(String(sp.name) for sp in mech.species)))
+    @assert length(state_idx) == length(state_layout(sys).gas)
     sid_to_idx = _species_id_to_state_index(mech, sys)
     blocks = ParamVjpBlock[]
     for (j, rx) in enumerate(mech.reactions)
@@ -123,7 +121,7 @@ function _stoich_csc(mech::Mechanism, sys, blocks::Vector{ParamVjpBlock})
 end
 
 """Build the parameter-VJP function, or (nothing, reasons) when not attachable.
-Gate: the system's states must be species concentrations only (v1 is isothermal, no
+Gate: the system must contain only gas species at fixed volume (v1 is isothermal, no
 pressure-ODE — a STRUCTURAL check rejects any non-species state, whose adjoint row would
 otherwise be silently dropped; energy/pressure states get a mode hint, and a species
 legitimately named "T"/"P" is not rejected). `sys` is REQUIRED and must be the exact
@@ -133,14 +131,13 @@ PARAMETER stays a zero column by design — the opaque keq node is not Dual-gene
 (spec amendment 2026-10-13); temperature sensitivity remains the default channel's job."""
 function build_param_vjp(mech::Mechanism; config::MechanismConfig=MechanismConfig(),
                          checks::Bool=false, sys)
-    state_idx = _state_name_index(sys)
-    # structural (not name-based): any state that is not a species would get a silently
-    # zero adjoint row; a species legitimately named "T"/"P" must NOT be rejected.
-    species_names = Set(String(sp.name) for sp in mech.species)
-    extras = sort!(collect(setdiff(Set(keys(state_idx)), species_names)))
+    layout = state_layout(sys)
+    isnothing(layout.volume) && return (nothing, ["parameter VJP requires fixed volume"])
+    rows = Set(s.index for s in values(layout.gas))
+    extras = [name for (name,i) in _state_name_index(sys) if !(i in rows)]
     if !isempty(extras)
         hint = "T" in extras ? " (energy mode?)" : "P" in extras ? " (pressure-ODE mode?)" : ""
-        return (nothing, ["states beyond species ($(join(extras, ", ")))$hint — vjp_p v1 covers concentration states only"])
+        return (nothing, ["states beyond species ($(join(extras, ", ")))$hint — vjp_p v1 covers fixed-volume species only"])
     end
     blocks, covered = _param_vjp_blocks(mech, sys, config)
     _materialize_param_vjp_blocks!(blocks, mech, sys, config)
@@ -155,14 +152,14 @@ function build_param_vjp(mech::Mechanism; config::MechanismConfig=MechanismConfi
     end
     isempty(gaps) || return (nothing, ["uncovered tunables: $(join(gaps, ", "))"])
     S = _stoich_csc(mech, sys, blocks)
-    return (_make_param_vjp_p!(blocks, S, length(param_syms)), String[])
+    return (_make_param_vjp_p!(blocks, S, length(param_syms), layout.volume), String[])
 end
 
 """The in-place vjp_p handed to ODEFunction. dgrad is FILLED (zeroed) each call, then
 accumulated per block: dgrad[pidx] .+= s_col .* ∂r/∂θ (local ForwardDiff over the θ-explicit
 kernel — no tape, no matrix). λ may arrive Dual-typed from the reverse pass: everything is
 eltype-generic; only θ (from the parameter vector) carries ForwardDiff tags."""
-function _make_param_vjp_p!(blocks::Vector{ParamVjpBlock}, S, nparam_expected::Int)
+function _make_param_vjp_p!(blocks::Vector{ParamVjpBlock}, S, nparam_expected::Int, volume)
     return function vjp_p!(dgrad, λ, u, p, t)
         length(dgrad) == nparam_expected || error(
             "vjp_p: dgrad length $(length(dgrad)) ≠ flat param count $nparam_expected — " *
@@ -177,12 +174,12 @@ function _make_param_vjp_p!(blocks::Vector{ParamVjpBlock}, S, nparam_expected::I
         for (col, b) in enumerate(blocks)
             θ0 = pv[b.pidx]
             g = ForwardDiff.gradient(θv -> begin
-                    x = vcat(u[b.dep_cols], θv)
+                    x = vcat(u[b.dep_cols] ./ volume, θv)
                     buf = Vector{promote_type(eltype(u), eltype(θv))}(undef, 1)
                     b.fn(buf, x, pv, t)   # ① pv, NOT p: kernels read p[j] positionally over
                     buf[1]                #    parameters(sys); raw MTKParameters p[j] reads the
                 end, θ0)                 #    j-th COMPONENT (tunables blob), silently wrong (rev Q3)
-            dgrad[b.pidx] .+= s[col] .* g
+            dgrad[b.pidx] .+= (volume * s[col]) .* g
         end
         return nothing
     end

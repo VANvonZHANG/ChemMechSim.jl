@@ -36,7 +36,7 @@ end
     sys = extract_system(ChemPhaseSystem(_brusselator_programmatic()))
     @test length(equations(sys)) == 2
     @test length(unknowns(sys)) == 2
-    @test sort([String(getname(s)) for s in unknowns(sys)]) == ["X", "Y"]
+    @test sort([String(getname(s)) for s in unknowns(sys)]) == ["n_X", "n_Y"]
 end
 
 @testset "MVP §10.3 #5/#6: limit cycle, bounded + stable period" begin
@@ -44,8 +44,7 @@ end
     sol = simulate(phase, (0.0, 40.0);
                    u0=Dict("X" => 1.0, "Y" => 0.5),
                    reltol=1e-9, abstol=1e-9, saveat=0.05)
-    unn = unknowns(phase.sys)
-    Xv = unn[findfirst(s -> String(getname(s)) == "X", unn)]
+    Xv = phase.sys.X
     xs = sol[Xv]
 
     @test all(isfinite, xs)                         # bounded / non-divergent

@@ -5,7 +5,7 @@ using OrdinaryDiffEq: Rodas5P, ReturnCode
 using ModelingToolkit: unknowns, getname
 
 "Look up a named unknown on a simplified system (mtkcompile reorders states)."
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 const R = 8.314
 a1 = 2.5; a6A = -a1 * 298.15; a6B = a6A - 10000.0 / R              # B is 10 kJ/mol lower (exothermic)

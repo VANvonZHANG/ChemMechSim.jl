@@ -15,10 +15,8 @@ using ChemMechSim, OrdinaryDiffEq
 mech    = load_mechanism(joinpath(pkgdir(ChemMechSim), "examples", "mechanism", "gri30.yaml"))  # Cantera-YAML → Mechanism
 reactor = BatchReactor(mech; mode=:adiabatic_constV)        # preset → MTK ODESystem
 
-R, T0, P0 = 8.314, 1500.0, 101325.0
-c_tot = P0 / (R * T0)                                       # total concentration [mol/m³]
-u0 = Dict("CH4" => c_tot / 10.52, "O2" => 2c_tot / 10.52,
-          "N2" => 7.52c_tot / 10.52, "T" => T0)             # "T" seeds the energy state
+u0 = initial_state(reactor; temperature=1500.0, pressure=101325.0,
+                   X=Dict("CH4"=>1, "O2"=>2, "N2"=>7.52))
 ```
 
 ## Solve

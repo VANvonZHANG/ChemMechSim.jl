@@ -27,8 +27,8 @@ using OrdinaryDiffEq
     # each block covers exactly its own k_A, ascending flat order
     @test sort(vcat([b.pidx for b in blocks]...)) == covered
     @test length(covered) == 2
-    # dep of rx1 = state col of A; of rx2 = col of B (toy state order [B, A])
-    si = Dict(String(getname(s)) => i for (i, s) in enumerate(unknowns(sys)))
+    # dep of rx1 = state col of A; of rx2 = col of B
+    si = _state_index(sys)
     @test blocks[1].dep_cols == [si["A"]]
     @test blocks[2].dep_cols == [si["B"]]
     # θ symbols are the actual parameter objects
@@ -104,8 +104,8 @@ end
     sys = extract_system(r)
     blocks, _ = ChemMechSim._param_vjp_blocks(mech, sys, r.phase.config)
     ChemMechSim._materialize_param_vjp_blocks!(blocks, mech, sys, r.phase.config)
-    si = Dict(String(getname(s)) => i for (i, s) in enumerate(unknowns(sys)))
-    u = zeros(length(si)); u[si["A"]] = 0.4; u[si["B"]] = 0.6   # state order [B, A]
+    si = _state_index(sys)
+    u = zeros(length(si)); u[si["A"]] = 0.4; u[si["B"]] = 0.6
     # p shaped like prob.p (the toy is T-independent, so its kernels never read p —
     # the reversible testset below exercises the positional-p contract)
     prob = build_problem(r, Dict("A" => 0.4, "B" => 0.6), (0.0, 1.0); jac=true)
@@ -147,8 +147,7 @@ end
     Tval = pv[findfirst(p -> String(getname(p)) == "T", ps)]
     θfwd, θrev = 1000.0 / R_GAS, 3000.0 / R_GAS         # k_theta defaults are Ea/R
     kf, kr = 0.8 * exp(-θfwd / Tval), 0.5 * exp(-θrev / Tval)
-    u = zeros(2)                                         # state order [B, A]
-    u[1] = 0.6; u[2] = 0.4
+    u = prob.u0
     b = blocks[1]
     g = ForwardDiff.gradient(θv -> begin
             buf = Vector{promote_type(Float64, eltype(θv))}(undef, 1)
@@ -177,9 +176,10 @@ end
     # test_adjoint_sensitivity.jl), so findfirst/findlast over "_A" would cross them
     ikA = findfirst(p -> String(getname(p)) == "k_1_A", ps)   # k_1_A
     ikB = findfirst(p -> String(getname(p)) == "k_2_A", ps)    # k_2_A
-    si = Dict(String(getname(s)) => i for (i, s) in enumerate(unknowns(sys)))
+    si = _state_index(sys)
     u = zeros(2); u[si["A"]] = 0.4; u[si["B"]] = 0.6
-    λ = [0.7, -0.3]
+    λ = zeros(2)
+    λ[si["B"]], λ[si["A"]] = 0.7, -0.3
     dgrad = fill(NaN, length(ps))
     vjpp(dgrad, λ, u, prob.p, 0.0)
     @test dgrad[ikA] ≈ 0.4 atol = 1e-12     # A·(λ_B − λ_A) = 0.4·(0.7+0.3)
@@ -192,7 +192,8 @@ end
     # λ_B = Dual(0.7, 1), λ_A = Dual(−0.3, 2) → ∂/∂seed dgrad_k1 = 0.4·(1−2) = −0.4,
     # dgrad_k2 = 0.6·(2−1) = 0.6. (testset-local `using` is illegal; file head has Dual)
     dgradD = fill(Dual{Nothing}(0.0, 0.0), length(ps))
-    λD = [Dual{Nothing}(0.7, 1.0), Dual{Nothing}(-0.3, 2.0)]   # state order [B, A]
+    λD = similar(dgradD, 2)
+    λD[si["B"]], λD[si["A"]] = Dual{Nothing}(0.7, 1.0), Dual{Nothing}(-0.3, 2.0)
     vjpp(dgradD, λD, u, prob.p, 0.0)
     @test ForwardDiff.value(dgradD[ikA]) ≈ 0.4 atol = 1e-12
     @test ForwardDiff.value(dgradD[ikB]) ≈ -0.6 atol = 1e-12
@@ -201,7 +202,7 @@ end
 end
 
 @testset "param_vjp: structural state gate" begin
-    # a species legitimately named "T" is a concentration state, NOT an energy state —
+    # a species legitimately named "T" is an amount state, NOT an energy state —
     # the gate is structural (states ∉ mech.species), not name-based
     spT = SpeciesData(id=1, name="T"); spB = SpeciesData(id=2, name="B")
     rx = ReactionData(reactants=Dict(1 => 1.0), products=Dict(2 => 1.0),

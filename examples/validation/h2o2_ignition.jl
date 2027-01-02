@@ -14,7 +14,7 @@ const REF_DIR = joinpath(@__DIR__, "output")
 mkpath(REF_DIR)
 const PNG_OUT = joinpath(REF_DIR, "h2o2_ignition.png")
 
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 const KEY_SPECIES = ["H2", "O2", "H2O", "OH"]
 const SPECIES_COLORS = Dict("H2"=>:steelblue, "O2"=>:crimson, "H2O"=>:forestgreen, "OH"=>:darkorange)
@@ -25,7 +25,7 @@ function _u0(mech, prefix, T0=1000.0, P0=101325.0, V0=1.0)
     u0 = Dict{String,Float64}()
     for sp in mech.species
         X = sp.name == "H2" ? 2/7 : sp.name == "O2" ? 1/7 : sp.name == "N2" ? 4/7 : 0.0
-        u0[prefix * sp.name] = X * c_tot * V0
+        u0[prefix * sp.name] = X * c_tot * (isempty(prefix) ? 1.0 : V0)
     end
     u0["T"] = T0
     return u0

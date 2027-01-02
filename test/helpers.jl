@@ -19,11 +19,16 @@ function _brusselator_mech()
     Mechanism(species=[X, Y], reactions=rxns)
 end
 
-"Look up a named unknown on a simplified system (order may be reordered)."
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 "Index of each named state in the simplified system (order may be reordered)."
-_state_index(sys) = Dict(String(getname(s)) => i for (i, s) in enumerate(unknowns(sys)))
+function _state_index(sys)
+    names = String.(getname.(unknowns(sys)))
+    for s in state_layout(sys).slots
+        names[s.index] = s.input
+    end
+    return Dict(name => i for (i,name) in pairs(names))
+end
 
 "Look up a named parameter on a simplified system (order may be reordered)."
 _param(sys, name) =
@@ -40,8 +45,6 @@ function replace_T(pvals, sys, Tv)
 end
 
 # ---- the golden toy used by every adjoint test: A --k1--> B --k2--> A ----
-# Linear, so the exact solution and Jacobian are closed forms. STATE ORDER IS MTK's:
-# unknowns(sys) = [B, A] (verified 2026-10-09) — never assume species-id order.
 function ab_toy()
     spA = SpeciesData(id=1, name="A"); spB = SpeciesData(id=2, name="B")
     rx1 = ReactionData(reactants=Dict(1 => 1.0), products=Dict(2 => 1.0),

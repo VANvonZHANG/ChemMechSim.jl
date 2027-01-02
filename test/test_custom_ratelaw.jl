@@ -42,8 +42,8 @@ ChemMechSim.needs_T(kin::MyArrhenius) = true
     @test "T" in pnames                                   # T auto-created (needs_T=true)
     # 3) simulate and check A decays (consumed), B grows (produced)
     Tparam = parameters(sys)[findfirst(p -> String(ModelingToolkit.getname(p)) == "T", parameters(sys))]
-    Avar = unknowns(sys)[findfirst(s -> String(ModelingToolkit.getname(s)) == "A", unknowns(sys))]
-    Bvar = unknowns(sys)[findfirst(s -> String(ModelingToolkit.getname(s)) == "B", unknowns(sys))]
+    Avar = sys.A
+    Bvar = sys.B
     sol = simulate(phase, (0.0, 1.0); u0=Dict("A" => 1.0, "B" => 0.0),
                    params=[Tparam => 1000.0], reltol=1e-9, abstol=1e-12)
     @test sol(1.0; idxs=Avar) < sol(0.0; idxs=Avar)

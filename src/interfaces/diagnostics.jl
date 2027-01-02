@@ -60,17 +60,18 @@ function _check_inputs(model, inputs)
 end
 
 function _local_concentrations(model, inst, u)
+    layout = ChemMechSim.state_layout(model)
     c = Dict{SpeciesRef,Float64}()
     for ref in inst.interface.refs
         c[ref] = if ref isa Gas
-            u[state_index(model.sys, ref.species.name)]
+            u[layout.gas[ref.species.name].index] / layout.volume
         elseif ref isa Bath
             ref.concentration
         elseif ref isa Vacancy && model.site_balance === :eliminate
             free = vacancy_concentration(model, inst.id, u)
             isnothing(ref.phase.definition) ? max(0.0, free) : free
         else
-            u[state_index(model, inst.id, ref)]
+            u[state_index(model, inst.id, ref)] / layout.reference_volume
         end
     end
     return c
@@ -148,7 +149,9 @@ function diagnostics(model::InterfaceSystem, u::AbstractVector, t;
                     (isnothing(gas) || gas in inst.interface.refs) &&
                     (isnothing(source_id) || any(rx -> rx.source_id === source_id, inst.interface.reactions)))
     isempty(parts) && throw(ArgumentError("no matching interface for instance $instance_id and source $source_id"))
-    !isnothing(instance_id) && return parts[instance_id]
+    layout = ChemMechSim.state_layout(model)
+    geometry = (; layout.volume, layout.reference_volume, layout.normalized)
+    !isnothing(instance_id) && return merge(parts[instance_id], geometry)
     steps = [s for inst in model.instances if haskey(parts, inst.id) for s in parts[inst.id].steps]
     νR = Dict{Union{GasRef,Tuple{Symbol,LocalRef}},Float64}()
     external = Dict{Symbol,Float64}()
@@ -165,5 +168,5 @@ function diagnostics(model::InterfaceSystem, u::AbstractVector, t;
             end
         end
     end
-    return (; source_id, steps, instances=parts, νR, external, net=-get(νR, gas, 0.0))
+    return (; source_id, steps, instances=parts, νR, external, net=-get(νR, gas, 0.0), geometry...)
 end

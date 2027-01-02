@@ -33,7 +33,7 @@ end
         flux(id) = diagnostics(r,p.u0,0.;temperature=300.,instance_id=id,gas=A).net
         @test rhs(p)[i] ≈ -2*0.05*p.u0[i]^2 - flux(:fine) - flux(:coarse) rtol=1e-12
         init = initial_state(r;coverages)
-        fixed = Dict(k=>v for (k,v) in init if occursin("coarse",k))
+        fixed = Dict(s.species=>p.u0[s.index] for s in state_layout(r).slots if s.instance === :coarse)
         @test length(fixed) == 3
         return (; fixed, rate=flux(:coarse), changed=flux(:fine), init)
     end

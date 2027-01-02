@@ -50,7 +50,7 @@ end
 @testset "BatchReactor: simulate A->B decay matches analytic 3*exp(-2t)" begin
     r = BatchReactor(_decay_mech())
     sol = simulate(r, (0.0, 1.0); u0=Dict("A" => 3.0, "B" => 0.0), reltol=1e-10, abstol=1e-10)
-    @test sol.u[end][findfirst(s -> String(getname(s)) == "A", unknowns(extract_system(r)))] ≈ 3 * exp(-2 * 1.0) atol=1e-4
+    @test sol.u[end][state_index(extract_system(r), "A")] ≈ 3 * exp(-2 * 1.0) atol=1e-4
     @test all(isfinite, sol.u[end])
 end
 

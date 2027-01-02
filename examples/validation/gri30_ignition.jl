@@ -14,7 +14,7 @@ const REF_CSV = joinpath(OUT, "gri30_ref_constV.csv")
 const PNG_OUT = joinpath(OUT, "gri30_ignition.png")
 mkpath(OUT)
 
-_var(sys, name) = unknowns(sys)[findfirst(s -> String(getname(s)) == name, unknowns(sys))]
+_var(sys, name) = getproperty(sys, Symbol(name))
 
 const R, T0, P0 = 8.314, 1500.0, 101325.0
 const c_tot = P0 / (R * T0)

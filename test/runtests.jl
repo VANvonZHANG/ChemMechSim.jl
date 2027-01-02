@@ -18,6 +18,7 @@ else
     timed_include("test_lowering.jl")
     timed_include("test_reaction_sharded_jac.jl")
     timed_include("test_catalyst_interop.jl")
+    timed_include("test_mol.jl")
     timed_include("test_phase_system.jl")
     timed_include("test_api.jl")
     timed_include("test_reactor.jl")

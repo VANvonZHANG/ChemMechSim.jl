@@ -13,13 +13,13 @@ is re-exported by the package).
 module ChemUnits
     using DynamicQuantities
 
-    const conc      = u"mol/m^3"   # concentration (state basis :concentration)
+    const conc      = u"mol/m^3"   # concentration or reference inventory
     const temp      = u"K"         # temperature
     const press     = u"Pa"        # pressure
     const vol       = u"m^3"       # volume
     const molmass   = u"kg/mol"    # molar mass (H2O = 0.018015 kg/mol)
     const molenergy = u"J/mol"     # molar energy (Ea, h, g)
-    const mol        = u"mol"      # amount of substance (state basis :moles / const-P moles state)
+    const mol        = u"mol"      # dynamic species amount
 
     """
         canonical(q, ref)

@@ -15,6 +15,9 @@ MTK-first、符号透明、反应器可组合的气相化学机理建模框架�
 
 使用 `load_mechanism` 直接读取原始 Cantera 气相和表面 YAML，再用 `BatchReactor` 安装各个壁面或颗粒群。可运行[铂燃烧示例](examples/interfaces/cantera_batch.jl)和[多文件颗粒示例](examples/interfaces/cantera_particles.jl)，或查看[独立数值对照的复跑方法](test/m7/README.md)。
 
+求解器用 mol 保存全部动态物种。定容气相初值仍用 mol/m³，定压 `n_A` 仍用 mol。
+涉及原始解、回调、检查点或灵敏度的代码见[迁移说明](docs/src/mol_state.md)和[2 L 示例](examples/demos/mol_state.jl)。
+
 ## 快速开始
 
 ```julia
@@ -24,7 +27,8 @@ using ChemMechSim, OrdinaryDiffEq
 # GRI-Mech 3.0 随包分发（位于包目录内）：
 mech  = load_mechanism(joinpath(pkgdir(ChemMechSim), "examples", "mechanism", "gri30.yaml"))  # Cantera-YAML → Mechanism
 rx    = BatchReactor(mech; mode=:adiabatic_constV)               # 便捷模式 → MTK ODESystem
-# u0: Dict(物种名 => 浓度) 加 "T" => 初温；完整示例见 examples/demos/brusselator.jl
+u0 = initial_state(rx; temperature=1500.0, pressure=101325.0,
+                   X=Dict("CH4"=>1, "O2"=>2, "N2"=>7.52))
 sol   = simulate(rx, (0.0, 5.0e-3); u0=u0, solver=FBDF())        # → ODESolution
 ```
 

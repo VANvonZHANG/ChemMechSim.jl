@@ -20,6 +20,10 @@ each wall or particle population on a `BatchReactor`. See the [Cantera YAML
 guide](docs/src/interfaces.md), [platinum example](examples/interfaces/cantera_batch.jl)
 and [multi-file example](examples/interfaces/cantera_particles.jl).
 
+Dynamic species now use **mol** in solver vectors. Fixed-volume gas input
+still uses mol/m³. See the [migration guide](docs/src/mol_state.md) and
+[2 L callback example](examples/demos/mol_state.jl) before reusing raw states.
+
 ## Quick start
 
 ```julia
@@ -31,9 +35,8 @@ mech    = load_mechanism(joinpath(pkgdir(ChemMechSim), "examples", "mechanism", 
 reactor = BatchReactor(mech; mode=:adiabatic_constV)        # convenience preset → MTK ODESystem
 
 # Stoichiometric CH4-air at 1500 K, 1 atm (same setup as examples/validation/gri30_ignition.jl)
-R, T0, P0 = 8.314, 1500.0, 101325.0
-c_tot = P0 / (R * T0)
-u0 = Dict("CH4" => c_tot / 10.52, "O2" => 2c_tot / 10.52, "N2" => 7.52c_tot / 10.52, "T" => T0)
+u0 = initial_state(reactor; temperature=1500.0, pressure=101325.0,
+                   X=Dict("CH4"=>1, "O2"=>2, "N2"=>7.52))
 
 sol = simulate(reactor, (0.0, 5e-3); u0 = u0, solver = FBDF(), reltol = 1e-8, abstol = 1e-12)
 ```
@@ -93,7 +96,9 @@ using OrdinaryDiffEq, LinearSolve, ADTypes, SciMLSensitivity, Zygote
 
 prob = build_problem(reactor, u0, (0.0, tf); jac = true)   # or jac=false for the MTK path
 v0   = ChemMechSim.flat_params(prob)                       # Vector, parameters(sys) order
-iA   = ChemMechSim.state_index(sys, "A")                   # never index by position
+sys  = extract_system(reactor)
+iA   = ChemMechSim.state_index(sys, "A")
+Vgas = state_layout(sys).volume
 
 G(v) = (sol = solve(remake(prob, p = ChemMechSim.flat_to_mtk(prob, v)),
                     FBDF(autodiff = ADTypes.AutoFiniteDiff(), linsolve = LUFactorization());
@@ -101,7 +106,7 @@ G(v) = (sol = solve(remake(prob, p = ChemMechSim.flat_to_mtk(prob, v)),
                     sensealg = InterpolatingAdjoint());
         sol.u[end][iA])
 
-grad = Zygote.gradient(G, v0)[1]        # dG/dp for ALL parameters, one reverse pass
+grad = Zygote.gradient(G, v0)[1] ./ Vgas  # fixed-volume concentration gradient
 ```
 
 Two runnable applications of the same channel:

@@ -29,7 +29,7 @@ end
 if abspath(PROGRAM_FILE) == @__FILE__
     result = wall_conversion()
     sys = extract_system(result.model)
-    println("Final A (mol/m³) = ", result.sol.u[end][state_index(sys, "A")])
+    println("Final A (mol/m³) = ", last(concentration(result.sol, :A)))
     println("Final temperature (K) = ", result.sol.u[end][state_index(sys, "T")])
 end
 

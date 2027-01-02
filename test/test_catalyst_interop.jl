@@ -34,3 +34,24 @@ end
     end
     @test_throws ErrorException import_from_catalyst(rn)
 end
+
+@testset "Catalyst factorials follow the source network" begin
+    rn = @reaction_network begin
+        1.0, 2X + Y --> 3X
+    end
+    plain = @reaction_network begin
+        @combinatoric_ratelaws false
+        1.0, 2X + Y --> 3X
+    end
+    for (network, convention, expected) in ((rn, :chemmechsim, 12.), (rn, :catalyst, 6.),
+                                           (plain, :chemmechsim, 12.), (plain, :catalyst, 12.))
+        m = import_from_catalyst(network; rate_convention=convention)
+        @test only(m.reactions).kinetics.A * 2^2 * 3 == expected
+    end
+    @test only(import_from_catalyst(rn).reactions).kinetics.A == 1
+    @test_throws ArgumentError import_from_catalyst(rn; rate_convention=:other)
+    direct = @reaction_network begin
+        1.0, X => Y
+    end
+    @test_throws ErrorException import_from_catalyst(direct; rate_convention=:catalyst)
+end

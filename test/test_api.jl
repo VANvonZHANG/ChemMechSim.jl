@@ -22,7 +22,7 @@ end
 @testset "simulate: A->B decay matches analytic 3*exp(-2t)" begin
     ph = phase()
     sol = simulate(ph, (0.0, 1.0); u0=Dict("A"=>3.0, "B"=>0.0), reltol=1e-10, abstol=1e-10)
-    a_idx = findfirst(s -> String(getname(s)) == "A", unknowns(ph.sys))
+    a_idx = state_index(ph.sys, "A")
     @test sol.u[end][a_idx] ≈ 3*exp(-2*1.0) atol=1e-4
     @test all(isfinite, sol.u[end])
 end

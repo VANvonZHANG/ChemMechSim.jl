@@ -1,4 +1,5 @@
 using Test
+import ForwardDiff
 using ChemMechSim
 using ModelingToolkit
 using ModelingToolkit: unknowns, parameters, getname, getdefault, observed
@@ -71,6 +72,22 @@ end
     @test !isequal(0.0, jac[idx["T"], idx["T"]])           # ∂(dT/dt)/∂T  ≠ 0 (cp/cv + Arrhenius)
     @test !isequal(0.0, jac[idx["A"], idx["T"]])           # ∂(dc_A/dt)/∂T ≠ 0 (rate T-coupling)
     @test !isequal(0.0, jac[idx["P"], idx["P"]])           # ∂(dP/dt)/∂P  ≠ 0 (const-V P-ODE couples P)
+
+    # Check the exported code on coupled heat and pressure terms shared across rows.
+    u = zeros(4)
+    u[idx["A"]], u[idx["B"]], u[idx["T"]], u[idx["P"]] = 0.75, 0.25, 800.0, R4A * 800.0
+    p = _pvals(sys)
+    rhs = ODEFunction(sys)
+    expected = ForwardDiff.jacobian(u) do state
+        du = similar(state)
+        rhs(du, state, p, 0.0)
+        du
+    end
+    for sparse in (false, true)
+        exported = Core.eval(@__MODULE__, ChemMechSim.generate_jacobian(sys; sparse))
+        actual = Base.invokelatest(exported, u, p, [0.0])
+        @test all(isapprox.(Matrix(actual), expected; rtol=1e-10, atol=1e-10))
+    end
 end
 
 @testset "validate: :adiabatic requires NASA7 thermo on all species (§5.3.4)" begin

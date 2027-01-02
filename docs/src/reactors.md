@@ -5,9 +5,9 @@
 
 | mode | energy | constraint | EOS | state basis | what you get |
 |---|---|---|---|---|---|
-| `:kinetic` | isothermal | none | off | concentration | pure kinetics — T is a parameter |
-| `:fixedT` | isothermal | none | ideal-gas | concentration | T a parameter, P an observed output |
-| `:adiabatic_constV` | adiabatic | constant volume | ideal-gas | concentration | T a state, U = V·Σcᵢūᵢ(T) conserved |
+| `:kinetic` | isothermal | none | off | mol | pure kinetics — T is a parameter |
+| `:fixedT` | isothermal | constant volume | ideal-gas | mol | T a parameter, P a state |
+| `:adiabatic_constV` | adiabatic | constant volume | ideal-gas | mol | T and P states, U = V·Σcᵢūᵢ(T) conserved |
 | `:adiabatic_constP` | adiabatic | constant pressure | ideal-gas | moles | nᵢ + T states, V observed, H conserved |
 
 The same table as keyword form: `MechanismConfig(energy=…, constraint=…, eos=…,
@@ -25,14 +25,14 @@ reactor = BatchReactor(mech; mode=:kinetic, name=:decay)
 sol = simulate(reactor, (0.0, 2.0); u0=Dict("A" => 1.0, "B" => 0.0))
 ```
 
-No energy equation, no EOS: the ODEs are exactly the reaction rates. The demo
+No energy equation, no EOS: each volume rate is multiplied by the gas volume. The demo
 (`examples/demos/batch_reactor.jl`) prints the generated equations and checks the
 analytic answer `A(2) = exp(-4)`.
 
 ## `:fixedT` — isothermal with pressure output
 
 T stays a **parameter** (set it via `params`), and the ideal-gas EOS adds pressure
-as an *observed* variable — no extra ODE:
+as a differential state. The initial pressure uses the supplied temperature and composition.
 
 ```julia
 r   = BatchReactor(mech; mode=:fixedT)
@@ -40,7 +40,7 @@ sys = extract_system(r)
 Tp  = parameters(sys)[findfirst(p -> String(getname(p)) == "T", parameters(sys))]
 sol = simulate(r, (0.0, 1e-3); u0=u0, params=[Tp => 1200.0], solver=Rodas5P(),
                reltol=1e-9, abstol=1e-12)
-# P is observed: read it off the solution like any state
+pressure = sol[sys.P]
 ```
 
 Source: `examples/demos/fixedT_reactor.jl` (H2 + OH ⇌ H + H2O with an explicit
@@ -85,6 +85,9 @@ Source: `examples/demos/adiabatic_constP_reactor.jl`.
 | `:adiabatic_constV` | species names → concentrations, plus `"T"` → T₀ [K] |
 | `:adiabatic_constP` | `"n_<species>"` → moles, plus `"T"` → T₀ [K] |
 
-Pass a **complete** `u0`: `build_problem` does not default omitted species to zero —
-missing initial conditions are filled by least squares and can hand unlisted species
-arbitrary values (on one large mechanism this produced `NaN` on the first RHS call).
+## Complete gas inputs
+
+Supply every species in a direct concentration table. Missing keys raise an
+error. With `X` or `Y`, unlisted species have zero initial fraction.
+
+See [Migrating to mol](mol_state.md) for raw states and absolute tolerances.

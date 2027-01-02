@@ -19,6 +19,6 @@ T = parameters(sys)[findfirst(p -> String(getname(p)) == "T", parameters(sys))]
 sol = simulate(r, (0.0, 1.0e-5); u0=Dict("H2"=>2.0,"O2"=>1.5,"H2O"=>0.0,"H"=>1e-3,"O"=>0.0,"OH"=>0.0,"HO2"=>0.0),
                params=[T => 1000.0], reltol=1e-9, abstol=1e-12)
 for n in ["H2","O2","HO2","OH"]
-    s = unknowns(sys)[findfirst(x -> String(getname(x)) == n, unknowns(sys))]
+    s = getproperty(sys, Symbol(n))
     println("  ", rpad(n,4), "(1e-5) = ", round(sol(1e-5; idxs=s), digits=6))
 end

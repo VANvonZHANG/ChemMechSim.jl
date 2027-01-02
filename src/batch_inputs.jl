@@ -7,11 +7,11 @@ function _gas_only(m)
 end
 
 function _install(m, specs; name, mode, energy, constraint, eos, state_basis,
-                  thermo_data, reverse_rate, checks, site_balance)
+                  thermo_data, reverse_rate, checks, site_balance, volume, reference_volume)
     mode in (nothing,:kinetic) && eos === :off && state_basis === :concentration &&
         constraint in (:none,:constant_volume) && thermo_data in (:none,:nasa7,:nasa9) &&
         reverse_rate in (:irreversible,:thermo_equilibrium) ||
-        throw(ArgumentError("surfaces require kinetic concentration equations, fixed volume and eos=:off"))
+        throw(ArgumentError("surfaces require kinetic input, fixed volume and eos=:off"))
     _check_references(keys(m.phase_models),m.connections)
     _check_physics(m.phase_models,m.connections)
     air = Interfaces.GasPhase(Symbol(m.gas_id),m)
@@ -38,7 +38,7 @@ function _install(m, specs; name, mode, energy, constraint, eos, state_basis,
             area_per_volume=get(spec,:area_per_volume,nothing),radius=get(spec,:radius,nothing),
             number_density=get(spec,:number_density,nothing)))
     end
-    BatchReactor(Interfaces.couple(air,instances;energy,site_balance,checks),name)
+    BatchReactor(Interfaces.couple(air,instances;energy,site_balance,checks,volume,reference_volume),name)
 end
 
 Base.show(io::IO,r::_CoupledBatch) =
@@ -48,13 +48,13 @@ surface_rates(r::_CoupledBatch,id,u;kwargs...) = surface_rates(r.phase,Symbol(id
 surface_coverages(r::_CoupledBatch,id,u) = surface_coverages(r.phase,Symbol(id),u)
 diagnostics(r::_CoupledBatch,u,t;kwargs...) = diagnostics(r.phase,u,t;kwargs...)
 
-function _composition(raw,label)
+function _composition(raw,label,unit=u"1")
     values = Dict{String,Float64}()
     entries = raw isa AbstractString ? (split(kv, ':'; limit=2) for kv in split(raw,',')) : pairs(raw)
     for (k,v) in entries
         name = strip(String(k))
         haskey(values,name) && throw(ArgumentError("duplicate $label $name"))
-        x = v isa AbstractString ? parse(Float64,strip(v)) : Float64(v)
+        x = v isa AbstractString ? parse(Float64,strip(v)) : canonical(v, unit)
         isfinite(x) && x >= 0 || throw(ArgumentError("$label $name must be finite and nonnegative"))
         values[name] = x
     end
@@ -65,7 +65,7 @@ function _concentrations(m,T,P,X,Y,concentrations)
     state = m.gas_state
     if !isnothing(concentrations)
         any(!isnothing,(X,Y,P)) && throw(ArgumentError("concentrations conflict with X, Y or pressure"))
-        c = _composition(concentrations,"concentrations")
+        c = _composition(concentrations,"concentrations",ChemUnits.conc)
         keys(c) == Set(s.name for s in m.species) ||
             throw(ArgumentError("concentrations requires every gas species"))
         return c
@@ -82,7 +82,7 @@ function _concentrations(m,T,P,X,Y,concentrations)
     if isnothing(X)
         for s in m.species
             haskey(x,s.name) || continue
-            s.molecular_weight > 0 || throw(ArgumentError("Y requires molecular weight for $(s.name)"))
+            isfinite(s.molecular_weight) && s.molecular_weight > 0 || throw(ArgumentError("Y requires molecular weight for $(s.name)"))
             x[s.name] /= s.molecular_weight
         end
     end
@@ -94,6 +94,7 @@ end
 struct _BatchState <: AbstractDict{String,Float64}
     concentrations::Dict{String,Float64}
     temperature::Float64
+    pressure::Union{Nothing,Float64}
 end
 
 Base.getindex(s::_BatchState,k) = s.concentrations[k]
@@ -101,11 +102,19 @@ Base.get(s::_BatchState,k,default) = get(s.concentrations,k,default)
 Base.get(f::Function,s::_BatchState,k) = get(f,s.concentrations,k)
 Base.iterate(s::_BatchState,args...) = iterate(s.concentrations,args...)
 Base.length(s::_BatchState) = length(s.concentrations)
-Base.copy(s::_BatchState) = _BatchState(copy(s.concentrations),s.temperature)
+Base.copy(s::_BatchState) = _BatchState(copy(s.concentrations),s.temperature,s.pressure)
 Base.setindex!(s::_BatchState,x,k) = (s.concentrations[k] = x; s)
 
 function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing,
-                  concentrations=nothing, coverages=Dict(), u0=nothing)
+                  concentrations=nothing, amounts=nothing, mole_fractions=nothing,
+                  mass_fractions=nothing, coverages=Dict(), u0=nothing)
+    count(!isnothing,(X,Y,concentrations,amounts,mole_fractions,mass_fractions)) <= 1 ||
+        throw(ArgumentError("conflicting gas composition bases"))
+    isnothing(mole_fractions) || (X = mole_fractions)
+    isnothing(mass_fractions) || (Y = mass_fractions)
+    layout = state_layout(r)
+    constP = isnothing(layout.volume)
+    saved_pressure = nothing
     coupled = r isa _CoupledBatch
     m = coupled ? r.phase.air.mech : r.phase.mech
     instances = coupled ? r.phase.instances : ()
@@ -113,15 +122,17 @@ function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing
     Tg = get(state,"T",nothing)
     if u0 isa _BatchState
         isnothing(temperature) && (temperature = u0.temperature)
+        saved_pressure = u0.pressure
         u0 = u0.concentrations
     end
-    T = isnothing(temperature) ? Tg : temperature
+    T = isnothing(temperature) ? Tg : canonical(temperature, ChemUnits.temp)
+    isnothing(pressure) || (pressure = canonical(pressure, ChemUnits.press))
     missing = String[]
     isnothing(T) && push!(missing,"temperature")
     if !isnothing(u0)
-        all(isnothing,(X,Y,pressure,concentrations)) && isempty(coverages) ||
+        all(isnothing,(X,Y,pressure,concentrations,amounts)) && isempty(coverages) ||
             throw(ArgumentError("u0 conflicts with composition, concentrations, pressure or coverages"))
-    elseif isnothing(concentrations)
+    elseif isnothing(concentrations) && isnothing(amounts)
         isnothing(pressure) && !haskey(state,"P") && push!(missing,"pressure")
         all(isnothing,(X,Y)) && !haskey(state,"X") && !haskey(state,"Y") && push!(missing,"X or Y")
     end
@@ -145,16 +156,42 @@ function _prepare(r; temperature=nothing, pressure=nothing, X=nothing, Y=nothing
     isempty(supplied) || throw(ArgumentError("unknown coverages instances $(keys(supplied))"))
     isempty(missing) || throw(ArgumentError("missing initial $(join(missing,", "))"))
     T > 0 && isfinite(T) || throw(ArgumentError("temperature must be finite and positive"))
-    !isnothing(u0) && return u0,T
-    gas = _concentrations(m,T,pressure,X,Y,concentrations)
-    return (coupled ? initial_state(r.phase,gas;coverages=local_θ) : gas), T
+    !isnothing(u0) && return u0,T,saved_pressure
+    P = constP ? something(pressure, get(state,"P",nothing), P_STD) : nothing
+    if !isnothing(amounts)
+        !constP && !isnothing(pressure) && throw(ArgumentError("amounts conflict with pressure at fixed volume"))
+        gas = _composition(amounts, "amounts", ChemUnits.mol)
+        issubset(keys(gas), keys(layout.gas)) || throw(ArgumentError("unknown species in amounts"))
+        gas = Dict(s.name=>get(gas,s.name,0.) for s in m.species)
+        constP || (gas = Dict(k=>v/layout.volume for (k,v) in gas))
+    else
+        constP && isnothing(layout.initial_volume) &&
+            throw(ArgumentError("constant-pressure concentrations or fractions require an initial volume"))
+        gas = _concentrations(m,T,pressure,X,Y,concentrations)
+        if constP
+            if !isnothing(concentrations)
+                P = sum(values(gas))*m.gas_constant*T
+            end
+            gas = Dict(k=>v*layout.initial_volume for (k,v) in gas)
+        end
+    end
+    if constP
+        isfinite(P) && P > 0 && sum(values(gas)) > 0 ||
+            throw(ArgumentError("constant pressure requires positive pressure and total moles"))
+        gas = Dict("n_" * k => v for (k,v) in gas)
+    end
+    all(isfinite, values(gas)) || throw(ArgumentError("nonfinite initial composition"))
+    return (coupled ? initial_state(r.phase,gas;coverages=local_θ) : gas), T, P
 end
 
 """
-    initial_state(reactor; temperature, pressure, X, Y, concentrations, coverages)
+    initial_state(reactor; temperature, pressure, X, Y, concentrations, amounts, coverages)
 
-Resolve the gas and installed surface inventories in mol/m³. The returned dictionary
-also carries the resolved temperature in K for reuse as `u0` in this reactor.
+Specify one gas composition using amounts (mol), concentrations (mol/m³),
+X or mole_fractions, Y or mass_fractions. At fixed volume the dictionary uses
+gas concentrations and reference inventories (mol/m³). At constant pressure
+gas keys `n_A` denote mol. Pass the result as `u0` to reuse the resolved
+temperature and constant pressure.
 """
 function initial_state(r::BatchReactor;u0=nothing,kwargs...)
     isnothing(u0) || throw(ArgumentError("use concentrations and coverages to construct an initial state"))
@@ -162,10 +199,11 @@ function initial_state(r::BatchReactor;u0=nothing,kwargs...)
 end
 
 function _gas_inputs(r;params,kwargs...)
-    gas,T = _prepare(r;kwargs...)
+    gas,T,P = _prepare(r;kwargs...)
     sys = extract_system(r)
     for (key,_) in params
         name = key isa Symbol ? key : ModelingToolkit.getname(key)
+        !isnothing(P) && name === :P && throw(ArgumentError("duplicate pressure"))
         name === :T && throw(ArgumentError("specify temperature only through temperature"))
     end
     if r.phase.config.energy === :adiabatic
@@ -179,17 +217,16 @@ function _gas_inputs(r;params,kwargs...)
             end
         end
     end
-    if any(v -> ModelingToolkit.getname(v) == :P,ModelingToolkit.unknowns(sys))
-        gas = merge(gas,Dict("P"=>r.phase.mech.gas_constant*T*sum(gas[s.name] for s in r.phase.mech.species)))
-    end
+    isnothing(P) || (params = Pair[params..., sys.P=>P])
     return gas,params
 end
 
 function build_problem(r::BatchReactor, tspan; temperature=nothing, pressure=nothing, X=nothing,
-                       Y=nothing, concentrations=nothing, coverages=Dict(),u0=nothing,params=Pair[],kwargs...)
-    inputs = (; temperature,pressure,X,Y,concentrations,coverages,u0)
+                       Y=nothing, concentrations=nothing, amounts=nothing, mole_fractions=nothing,
+                       mass_fractions=nothing, coverages=Dict(),u0=nothing,params=Pair[],kwargs...)
+    inputs = (; temperature,pressure,X,Y,concentrations,amounts,mole_fractions,mass_fractions,coverages,u0)
     if r isa _CoupledBatch
-        init,T = _prepare(r; inputs...)
+        init,T,_ = _prepare(r; inputs...)
         return build_problem(r.phase,init,tspan;temperature=T,params,kwargs...)
     end
     init,ps = _gas_inputs(r;params,inputs...)
@@ -202,8 +239,9 @@ build_problem(r::BatchReactor{ChemPhaseSystem},u0::_BatchState,tspan;kwargs...) 
 build_problem(r::_CoupledBatch,u0::AbstractDict,tspan;kwargs...) = build_problem(r,tspan;u0,kwargs...)
 
 function simulate(r::_CoupledBatch,tspan=(0.,1.);temperature=nothing, pressure=nothing,
-                  X=nothing,Y=nothing,concentrations=nothing,coverages=Dict(),u0=nothing,
+                  X=nothing,Y=nothing,concentrations=nothing,amounts=nothing,
+                  mole_fractions=nothing,mass_fractions=nothing,coverages=Dict(),u0=nothing,
                   solver=Rodas5P(),reltol=1e-8,abstol=1e-18,kwargs...)
-    init,T = _prepare(r;temperature,pressure,X,Y,concentrations,coverages,u0)
+    init,T,_ = _prepare(r;temperature,pressure,X,Y,concentrations,amounts,mole_fractions,mass_fractions,coverages,u0)
     simulate(r.phase,tspan;u0=init,temperature=T,solver,reltol,abstol,kwargs...)
 end

@@ -561,8 +561,8 @@ end
     r = BatchReactor(mech)
     sol = simulate(r, (0.0, 1.2); u0 = Dict("A" => 3.0, "B" => 0.0, "C" => 0.0),
                    reltol = 1e-10, abstol = 1e-10)
-    iA = findfirst(s -> String(ModelingToolkit.getname(s)) == "A", unknowns(extract_system(r)))
-    iB = findfirst(s -> String(ModelingToolkit.getname(s)) == "B", unknowns(extract_system(r)))
+    iA = state_index(extract_system(r), "A")
+    iB = state_index(extract_system(r), "B")
     @test sol.u[end][iA] ≈ 3.0 - 2.0 * 1.2  atol = 1e-6     # linear, not exp
     @test sol.u[end][iB] ≈ 2.0 * 1.2        atol = 1e-6
 end
@@ -695,7 +695,7 @@ end
     # Analytic solution at k=1: A=e⁻ᵗ, B=1-e⁻ᵗ, C=C₀-(1-e⁻ᵗ).
     phase = ChemMechSim.ChemPhaseSystem(mech; config=MechanismConfig())
     sys = ChemMechSim.extract_system(phase)
-    var(n) = unknowns(sys)[findfirst(s -> String(ModelingToolkit.getname(s)) == n, unknowns(sys))]
+    var(n) = getproperty(sys, Symbol(n))
     A, B, C = var("A"), var("B"), var("C")
     sol = simulate(phase, (0.0, 2.0); u0=Dict("A"=>1.0, "B"=>0.0, "C"=>0.5),
                    reltol=1e-10, abstol=1e-12)

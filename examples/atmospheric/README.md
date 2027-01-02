@@ -221,14 +221,10 @@ test since source − sink *is* d[HOₓ]/dt — over 5600/5600 reactions covered
 describes a perpetual-noon box, not a diurnal average: the ranking of the photolysis channels
 is real, their absolute rates are noon rates.
 
-## Unrelated known trap: pass a *complete* `u0`
+## Complete gas inputs
 
-`build_problem` does not default omitted species to zero. If you pass a partial `u0`, MTK treats
-the missing initial conditions as an underdetermined initialization system and fills them by
-**least squares**, handing unlisted species arbitrary values in ~[0, 1). On this mechanism that
-produced a `NaN` RHS and `retcode = DtNaN` on the first solve.
-
-Build the full dict, as the driver does:
+Supply every species in a direct concentration table. Missing keys raise an
+error. With `X` or `Y`, unlisted species have zero initial fraction.
 
 ```julia
 u0 = Dict(String(sp.name) => get(X_INIT, String(sp.name), 0.0) * c_air for sp in mech.species)

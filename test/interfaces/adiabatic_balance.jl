@@ -42,10 +42,10 @@ gas_energy(a, b, c, T) = R_SI * (a * (2T + 5e-4*T^2 + 500) +
                                   b * (3T - 1500) + c * (2.5T - 1750))
 heat_capacity(a, b, c, T) = R_SI * (a * (2 + 1e-3*T) + 3b + 2.5c)
 
-function check_balance(fixture, site_balance, ids)
+function check_balance(fixture, site_balance, ids, V)
     (; air, A, bound, chem) = fixture
     walls = [InterfaceInstance(id, chem; area_per_volume=AREA/length(ids)) for id in ids]
-    model = couple(air, walls; energy=:adiabatic, site_balance, checks=true,
+    model = couple(air, walls; energy=:adiabatic, site_balance, checks=true, volume=V, reference_volume=V,
                    replaces=Dict(1=>:catalysis))
     u0 = initial_state(model, Dict("A"=>A0, "B"=>0.0, "C"=>0.0))
     sol = simulate(model, (0.0, 1.0); u0, temperature=T0, solver=Tsit5(),
@@ -53,7 +53,10 @@ function check_balance(fixture, site_balance, ids)
     @test successful_retcode(sol)
     @test sol.t == 0.0:0.05:1.0
     ia, ib, ic, iT = state_index.(Ref(extract_system(model)), ("A", "B", "C", "T"))
-    a, b, c, T = (sol[i, :] for i in (ia, ib, ic, iT))
+    a, b, c = (concentration(sol,name;phase=:air) for name in (:A,:B,:C))
+    T = sol[iT, :]
+    @test amount(sol,:A) ≈ a .* V
+    @test first(amount(sol,:A)) == A0*V
     @test T[end] > T0
     @test b[end] > 0 && c[end] > 0
 
@@ -65,7 +68,12 @@ function check_balance(fixture, site_balance, ids)
     total = a + b + c
     site_error = 0.0
     for id in ids
-        occupied = sol[state_index(model, id, bound), :]
+        occupied = sol[state_index(model, id, bound), :] ./ V
+        @test coverage(sol,:bound;instance=id) ≈ occupied ./ capacity
+        @test amount(sol,:bound;instance=id) ≈ V .* occupied
+        @test inventory(sol,:vacancy;instance=id) ≈
+            [vacancy_concentration(model, id, u) for u in sol.u]
+        @test concentration(sol,:bound;instance=id) ≈ occupied ./ (AREA/length(ids))
         vacant = [vacancy_concentration(model, id, u) for u in sol.u]
         site_error = max(site_error, maximum(abs, (occupied + vacant) .- capacity) / capacity)
         total .+= occupied
@@ -78,14 +86,14 @@ function check_balance(fixture, site_balance, ids)
         u, t = sol.u[j], sol.t[j]
         du = similar(u)
         sol.prob.f(du, u, sol.prob.p, t)
-        occupied = sum(u[state_index(model, id, bound)] for id in ids)
+        occupied = sum(u[state_index(model, id, bound)] for id in ids) / V
         capture = 40 * exp(-900/T[j]) * a[j] * (AREA * DENSITY - occupied)
         gas_rate = 2 * exp(-600/T[j]) * a[j]
         d = diagnostics(model, u, t; source_id=:catalysis, gas=A)
         @test d.net ≈ capture rtol=1e-12
-        @test du[ia] ≈ -(capture + gas_rate) rtol=1e-12
-        @test du[ib] ≈ gas_rate rtol=1e-12
-        @test du[ic] ≈ 4 * occupied rtol=1e-12
+        @test du[ia] ≈ -V*(capture + gas_rate) rtol=1e-12
+        @test du[ib] ≈ V*gas_rate rtol=1e-12
+        @test du[ic] ≈ V*4 * occupied rtol=1e-12
         power = gas_energy(-(capture + gas_rate), gas_rate, 4 * occupied, T[j])
         @test du[iT] ≈ -power / heat_capacity(a[j], b[j], c[j], T[j]) rtol=1e-12
     end
@@ -94,10 +102,10 @@ end
 
 @testset "C12: adiabatic gas and catalytic conversion share one energy balance" begin
     fixture = catalyst()
-    whole = check_balance(fixture, :explicit, (:wall,))
-    for (mode, ids) in ((:explicit, (:left, :right)), (:eliminate, (:wall,)),
+    whole = check_balance(fixture, :explicit, (:wall,), 1.)
+    for V in (0.001,0.002,1.), (mode, ids) in ((:explicit, (:wall,)), (:explicit, (:left, :right)), (:eliminate, (:wall,)),
                         (:eliminate, (:left, :right)))
-        other = check_balance(fixture, mode, ids)
+        other = check_balance(fixture, mode, ids, V)
         @test maximum(abs, other.T - whole.T) / T0 <= 1e-6
         @test all(isapprox.(other.gas, whole.gas; rtol=1e-6, atol=1e-13))
     end
