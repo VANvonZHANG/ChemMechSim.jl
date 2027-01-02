@@ -153,3 +153,62 @@ function initial_state(r::_BulkBatch; temperature=nothing, initials=(;), kwargs.
     isempty(overrides) || throw(ArgumentError("unknown initial instances $(keys(overrides))"))
     return _BulkState(amounts, T, Dict(i.id=>i.phase for i in model.instances))
 end
+
+function _bulk_parameters(model, temperature, params)
+    ps = Dict(getname(p) => p for p in ModelingToolkit.parameters(model.sys))
+    inputs = Pair[]
+    haskey(ps, :T) && push!(inputs, ps[:T] => temperature)
+    seen = Set{Symbol}()
+    for (key,value) in params
+        name = get(model.forward_params, key, nothing)
+        !isnothing(name) && haskey(ps, name) ||
+            throw(ArgumentError("expected parameter (instance, elementary reaction index), got $key"))
+        name in seen && throw(ArgumentError("duplicate parameter $key"))
+        push!(seen, name)
+        isfinite(value) && value >= 0 || throw(ArgumentError("invalid forward A for $key"))
+        push!(inputs, ps[name] => value)
+    end
+    return inputs
+end
+
+function build_problem(r::_BulkBatch, tspan; u0=nothing, temperature=nothing, params=Pair[],
+                       abstol=1e-12, abstol_basis=:legacy, reltol=1e-8,
+                       negative_tolerance=1e-12, kwargs...)
+    if isnothing(u0)
+        u0 = initial_state(r; temperature, kwargs...)
+    else
+        u0 isa _BulkState && isempty(kwargs) && isnothing(temperature) ||
+            throw(ArgumentError("pass the result of initial_state as u0 without other initial inputs"))
+    end
+    sys = extract_system(r)
+    layout = state_layout(sys)
+    slots = layout.slots
+    all(i -> get(u0.phases, i.id, nothing) == i.phase, r.phase.instances) ||
+        throw(ArgumentError("u0 phase or instance does not match this reactor"))
+    length(u0.amounts) == length(slots) || throw(ArgumentError("incompatible bulk initial state"))
+    inputs = _bulk_parameters(r.phase, u0.temperature, params)
+    for s in slots
+        n = get(u0.amounts, (s.instance,s.species), NaN)
+        isfinite(n) && n >= 0 || throw(ArgumentError("invalid initial amount for $(s.instance) $(s.species)"))
+        push!(inputs, s.variable => n)
+    end
+    if !isempty(layout.gas)
+        id = first(values(layout.gas)).instance
+        n = sum(u0[id,sp] for sp in keys(layout.gas))
+        _gas_pressure(id, n, r.phase.mech.gas_constant, u0.temperature, layout.volume)
+    end
+    tol = solver_abstol(sys, negative_tolerance; basis=abstol_basis)
+    invalid(u,p,t) = any(i -> !isfinite(u[i]) || u[i] < -tol[i], eachindex(u))
+    options = _tolerance_options(sys, abstol, abstol_basis)
+    return ODEProblem(sys, inputs, tspan; reltol, isoutofdomain=invalid, options...)
+end
+
+build_problem(r::_BulkBatch, u0, tspan; kwargs...) = build_problem(r, tspan; u0, kwargs...)
+
+function simulate(r::_BulkBatch, tspan=(0.,1.); solver=Rodas5P(), kwargs...)
+    problem_keys = (_BULK_INPUTS..., :initials, :u0, :temperature, :params, :abstol, :abstol_basis,
+                    :reltol, :negative_tolerance)
+    inputs = (; (k => v for (k,v) in kwargs if k in problem_keys)...)
+    prob = build_problem(r, tspan; inputs...)
+    return solve(prob, solver; Base.structdiff((; kwargs...), inputs)...)
+end
