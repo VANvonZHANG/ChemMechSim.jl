@@ -95,5 +95,8 @@ For a change to the batches, compare the ordered group names and assertion count
 The job summary reports the plan, Julia cache result, test times, counts and sampled process group RSS.
 Samples include Pkg and its children, can count shared pages twice and can miss short peaks.
 Use job durations for runner minutes, including setup and cache transfers. Sum them across jobs and compare like runners and cache states.
-The weekly cache key includes the OS, architecture, Julia patch, job and project files.
-Only matching environments can reuse an earlier week. Package resolution and reference generation still run on a cache hit.
+CI restores the most recent depot for the same OS, architecture, Julia patch, job and project files.
+Package resolution and reference generation still run. After a successful job, CI fingerprints the installed
+package directories, including test-only dependencies. It saves a snapshot on a miss, at the start of a new
+week or when the installed versions change. This lets later runs reuse dependencies compiled after a registry
+update. A cache hit can still require compilation when package versions change.

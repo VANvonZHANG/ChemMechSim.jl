@@ -16,29 +16,30 @@ runs:
       env:
         PREFIX: julia-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.julia.outputs.julia-version }}-${{ github.job }}-${{ hashFiles('Project.toml', inputs.project) }}
       run: |
+        depot=$(julia --startup-file=no -e 'print(first(DEPOT_PATH))')
         echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
-        echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-        echo "path=$(julia --startup-file=no -e 'print(first(DEPOT_PATH))')" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v5
+        {
+          echo "JULIA_CACHE_WEEK=$PREFIX-$(date -u +%G-%V)"
+          echo "JULIA_CACHE_DEPOT=$depot"
+          echo "JULIA_CACHE_PATHS<<EOF"
+          printf '%s\n' "$depot"/{registries,packages,artifacts,compiled,scratchspaces,logs}
+          echo EOF
+        } >> "$GITHUB_ENV"
+    - uses: actions/cache/restore@v5
       id: cache
       with:
-        key: ${{ steps.depot.outputs.prefix }}-${{ steps.depot.outputs.week }}
+        key: ${{ env.JULIA_CACHE_WEEK }}-lookup
         restore-keys: ${{ steps.depot.outputs.prefix }}-
-        path: |
-          ${{ steps.depot.outputs.path }}/registries
-          ${{ steps.depot.outputs.path }}/packages
-          ${{ steps.depot.outputs.path }}/artifacts
-          ${{ steps.depot.outputs.path }}/compiled
-          ${{ steps.depot.outputs.path }}/scratchspaces
-          ${{ steps.depot.outputs.path }}/logs
+        path: ${{ env.JULIA_CACHE_PATHS }}
     - shell: bash
       env:
-        HIT: ${{ steps.cache.outputs.cache-hit }}
+        MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
         VERSION: ${{ steps.julia.outputs.julia-version }}
       run: |
-        case "$HIT" in
-          true) result="exact hit" ;;
-          false) result="restored an earlier week" ;;
-          *) result="miss" ;;
+        echo "JULIA_CACHE_RESTORED=$MATCHED" >> "$GITHUB_ENV"
+        case "$MATCHED" in
+          '') result="miss" ;;
+          "$JULIA_CACHE_WEEK"*) result="restored this week" ;;
+          *) result="restored an earlier week" ;;
         esac
         echo "Julia $VERSION depot cache: $result" | tee -a "$GITHUB_STEP_SUMMARY"
