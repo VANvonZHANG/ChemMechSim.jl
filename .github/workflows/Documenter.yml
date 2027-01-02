@@ -1,28 +1,37 @@
 name: Documenter
 on:
   push:
-    branches: [main]
-    tags: ['*']
+    branches: [main, master]
+    tags: ['**']
   pull_request:
-    paths:
-      - 'docs/**'
-      - 'src/**'
-      - '.github/workflows/Documenter.yml'
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: write
 jobs:
   docs:
     name: Build and deploy documentation
     runs-on: ubuntu-latest
+    env:
+      JULIA_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      JULIA_NUM_PRECOMPILE_TASKS: '2'
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
         with:
-          version: '1.12'
-      - uses: julia-actions/cache@v3
-      - uses: julia-actions/julia-buildpkg@v1
+          fetch-depth: 2
+      - uses: ./.github/actions/julia
+        with:
+          project: docs/Project.toml
       - name: Instantiate docs environment
         run: julia --project=docs -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+      - name: Run examples for changed pages
+        if: github.event_name == 'pull_request'
+        run: julia --project=. ci/examples.jl
       - name: Build and deploy
         run: julia --project=docs docs/make.jl
         env:
