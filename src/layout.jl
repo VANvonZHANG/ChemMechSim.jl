@@ -21,6 +21,7 @@ struct _StateLayout
     slots::Vector{_SpeciesSlot}
     gas::Dict{String,_SpeciesSlot}
     vacancies::Vector{_SpeciesSlot}
+    bulk_volumes::Dict{Symbol,Float64}
 end
 
 function _geometry(config, volume, reference_volume)
@@ -37,8 +38,10 @@ end
 
 Return the dynamic species in actual MTK order. Each entry of `slots` gives
 `kind`, `phase`, `instance`, `species`, `index`, `variable` and `unit=:mol`.
-The fixed gas `volume` (nothing at constant pressure) and `reference_volume`
-are in m³. Reference volume defaults to 1 m³. `normalized` marks a fixed box with no specified physical size.
+The fixed gas `volume` (nothing without gas or at constant pressure) and
+`reference_volume` are in m³. Explicit bulk installations also expose
+`bulk_volumes` in m³ by instance ID. Reference volume defaults to 1 m³.
+`normalized` marks a fixed box with no specified physical size.
 """
 function state_layout(sys::ModelingToolkit.AbstractSystem)
     layout = ModelingToolkit.getmetadata(sys, _StateLayout, nothing)
@@ -78,11 +81,15 @@ function _with_layout(sys, geom, mech, nvar, plan, locals)
     end
     sort!(slots; by=s -> s.index)
     layout = _StateLayout(geom.volume, geom.reference_volume, geom.normalized,
-                          geom.initial_volume, slots, gas, vacancies)
+                          geom.initial_volume, slots, gas, vacancies, Dict{Symbol,Float64}())
     return ModelingToolkit.setmetadata(sys, _StateLayout, layout)
 end
 
-_scale(layout, slot) = slot.kind === :gas ? something(layout.volume, 1.0) : layout.reference_volume
+function _scale(layout, slot)
+    slot.kind === :gas && return something(layout.volume, 1.0)
+    slot.kind === :bulk && return layout.bulk_volumes[slot.instance]
+    return layout.reference_volume
+end
 
 """
     solver_abstol(x, tol; basis=:legacy)
@@ -90,7 +97,8 @@ _scale(layout, slot) = slot.kind === :gas ? something(layout.volume, 1.0) : layo
 Convert a scalar, solver-order vector or named tuple of tolerances to solver
 units. For example, `(default=1e-10, phase=Dict(:gas=>1e-12),
 species=Dict((:gas,:gas,"OH")=>1e-18))`. Species override phases.
-Use `basis=:mol` for raw tolerances. Constant pressure always uses mol.
+The default converts local concentration tolerances using each bulk instance's
+volume. Use `basis=:mol` for raw tolerances. Constant pressure always uses mol.
 """
 function solver_abstol(x, tol; basis=:legacy)
     basis in (:legacy, :mol) || throw(ArgumentError("abstol_basis must be :legacy or :mol"))
