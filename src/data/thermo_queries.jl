@@ -20,5 +20,11 @@ entropy(mech::Mechanism, name, T::Real; phase=mech.gas_id) =
     s_molar(_species_thermo(mech, phase, name, T), T; R=mech.gas_constant)
 
 "Standard molar Gibbs energy in J/mol at temperature T in K."
-gibbs(mech::Mechanism, name, T::Real; phase=mech.gas_id) =
-    g_molar(_species_thermo(mech, phase, name, T), T; R=mech.gas_constant)
+function gibbs(mech::Mechanism, name, T::Real; phase=mech.gas_id, pressure=nothing)
+    model = _species_thermo(mech, phase, name, T)
+    if model isa BulkThermo
+        P = isnothing(pressure) ? nothing : Interfaces._positive(pressure,ChemUnits.press,"pressure")
+        return _evaluate_handler(model.handler,T,P,nothing)
+    end
+    return g_molar(model, T; R=mech.gas_constant)
+end

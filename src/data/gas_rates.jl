@@ -22,16 +22,24 @@ function gas_rates(mech::Mechanism, C::AbstractVector, T::Real)
     length(C) == length(mech.species) || throw(ArgumentError("expected one concentration per gas species"))
     T > 0 && isfinite(T) || throw(ArgumentError("invalid gas temperature"))
     c = Dict(s.id=>v for (s,v) in zip(mech.species,C))
+    custom = _has_bulk_thermo(mech)
     factor(side) = prod(c[id]^n for (id,n) in side; init=1.)
     R = mech.gas_constant
     map(enumerate(mech.reactions)) do (i,rx)
         kf = _numeric_k(rx.kinetics,T,R,c)
         policy = rx.reverse_policy
-        Kc = policy isa ThermoReverse ? equilibrium_constant(KcData(rx,mech),T) : missing
-        kr = policy isa ThermoReverse ? kf/Kc :
+        Kc = if policy isa EquilibriumReverse || (custom && policy isa ThermoReverse)
+            _compatible_orders(rx) || throw(ArgumentError("reaction $i incompatible reverse orders"))
+            _check_equilibrium(mech,mech,rx,T,R*T*sum(C),"reaction $i")
+        elseif policy isa ThermoReverse
+            equilibrium_constant(KcData(rx,mech),T)
+        else
+            missing
+        end
+        kr = !ismissing(Kc) ? kf/Kc :
              policy isa ExplicitReverse ? _numeric_k(policy.rate,T,R,c) : 0.
         forward = kf * factor(rate_powers(rx))
-        reverse = policy isa Irreversible ? 0. : kr * factor(rx.products)
+        reverse = policy isa Irreversible ? 0. : kr * factor(_reverse_powers(rx))
         source = isempty(mech.gas_rows) ? nothing : mech.gas_rows[i]
         (; source,kf,kr,Kc,forward,reverse,net=forward-reverse)
     end

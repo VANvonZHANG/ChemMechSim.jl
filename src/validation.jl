@@ -101,6 +101,10 @@ function _check_thermo_temp_range(mech, rep::ValidationReport, T_range)
     Tmin, Tmax = T_range
     for sp in mech.species
         isnothing(sp.thermo) && continue
+        if sp.thermo isa BulkThermo
+            push!(rep.warnings,"$(sp.name) standard potential has no declared temperature range")
+            continue
+        end
         low, high = _temperature_range(sp.thermo)
         (low <= Tmin && Tmax <= high) ||
             push!(rep.warnings,
@@ -166,8 +170,7 @@ function _check_energy_thermo(mech, config::MechanismConfig, rep::ValidationRepo
 end
 
 "Float-robust Dict{String,Float64} equality for element-count comparison (review M5):
- same keys and all values isapprox within atol=1e-9."
+ absent elements count as zero, including a cancelling electron balance."
 function _dicts_approx_equal(a::Dict{String,Float64}, b::Dict{String,Float64})
-    sort(collect(keys(a))) == sort(collect(keys(b))) || return false
-    return all(isapprox(a[k], b[k]; atol=1e-9) for k in keys(a))
+    return all(isapprox(get(a,k,0.), get(b,k,0.); atol=1e-9) for k in union(keys(a),keys(b)))
 end

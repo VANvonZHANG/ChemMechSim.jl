@@ -71,9 +71,15 @@ function _net_rate(rx::ReactionData, mech, cvar, T, j, ctx)
         fwd = _direct_rate(rx.kinetics, rx, mech, cvar, T, j, ctx)
         return fwd - _reverse_rate(policy, rx, mech, cvar, T, j, ctx)
     end
+    if policy isa EquilibriumReverse || (policy isa ThermoReverse && (mech isa _BulkDefinition || _has_bulk_thermo(mech)))
+        _compatible_orders(rx) || throw(ArgumentError("reaction $j incompatible reverse orders"))
+        kf = symbolic_kf(rx.kinetics, ctx)
+        K = _symbolic_kc(mech,rx,ctx)
+        return kf * _mass_action(rate_powers(rx),cvar) - (kf/K) * _mass_action(_reverse_powers(rx),cvar)
+    end
     if policy isa ThermoReverse
         kf = symbolic_kf(rx.kinetics, ctx)
-        fwd = kf * _mass_action(rate_powers(rx), cvar)   # kinetic-order overrides honored forward-only
+        fwd = kf * _mass_action(rate_powers(rx), cvar)
         return fwd - _reverse_rate(policy, rx, mech, cvar, T, kf, ctx)
     end
     error("_net_rate: unsupported policy $(typeof(policy))")
@@ -96,13 +102,8 @@ end
 
 function _reverse_rate(::ThermoReverse, rx, mech, cvar, T, kf, ctx)
     _assert_nonneg_products_for_reverse(rx)
-    # Overrides on a thermo-reversed row are rejected at parse time; this guard catches
-    # hand-built ReactionData that bypassed it, with a reason instead of the cryptic
-    # unit-check failure it would otherwise produce.
-    isempty(rx.meta.orders) ||
-        error("_reverse_rate(ThermoReverse): kinetic-order overrides on a thermo-reversed " *
-              "reaction are unsupported (one kf cannot carry both branch units); " *
-              "load_mechanism rejects this at parse time — hand-built ReactionData bypassed it.")
+    _compatible_orders(rx) ||
+        error("ThermoReverse requires reverse orders to differ from forward orders by stoichiometry")
     T === nothing &&
         error("_reverse_rate(ThermoReverse): K_c(T) needs a T parameter, but none exists.")
     id = (KEQ_NEXT_ID[] += 1)
@@ -113,17 +114,21 @@ function _reverse_rate(::ThermoReverse, rx, mech, cvar, T, kf, ctx)
     # so the conc^Δν unit is derived by standard symbolic unit arithmetic (MTK's per-call-node
     # unit probe is invariant — see keq docstring above). For Δν=0 the factor is 1 (skipped).
     Kc = iszero(dnu) ? keq(T, id) : keq(T, id) * (ctx.P_std / (ctx.R * T))^dnu
-    return (kf / Kc) * _mass_action(rx.products, cvar)
+    return (kf / Kc) * _mass_action(_reverse_powers(rx), cvar)
 end
 
 "Reverse rate for an ExplicitReverse policy: kr(T)·∏products, kr from the policy's own rate law.
- Currently supports policy.rate::ElementaryArrhenius (the common explicit-reverse form)."
+ The reverse powers determine the units of the independent rate coefficient."
 function _reverse_rate(policy::ExplicitReverse, rx::ReactionData, mech, cvar, T, j, ctx)
     _assert_nonneg_products_for_reverse(rx)
+    powers = _reverse_powers(rx)
+    order = sum(values(powers))
+    if policy.rate isa BulkRate
+        return _handler_rate(policy.rate, ctx, order, "_rev") * _mass_action(powers, cvar)
+    end
     policy.rate isa ElementaryArrhenius ||
         error("_reverse_rate(ExplicitReverse): non-Arrhenius reverse rate ($(typeof(policy.rate))) " *
               "deferred; use ElementaryArrhenius.")
-    order = sum(values(rx.products))                       # reverse "reactants" = forward products
     kin = policy.rate
     b, Ea = kin.b, kin.Ea
     prefix = "k_$(j)_rev"                                   # _rev suffix avoids name clash
@@ -136,7 +141,7 @@ function _reverse_rate(policy::ExplicitReverse, rx::ReactionData, mech, cvar, T,
         θ = rate_param(Symbol(prefix, "_theta"), Ea / ctx.mech.gas_constant, u"K")
         _arrhenius_body(A, b, θ, T)                         # full: A·T^b·exp(-θ/T)
     end
-    return kr * _mass_action(rx.products, cvar)
+    return kr * _mass_action(powers, cvar)
 end
 
 "LEGACY numeric inlined K_c(T) = exp(-Δg°/RT)·(P°/(R·T))^Δν.
