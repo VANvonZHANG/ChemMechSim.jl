@@ -325,7 +325,8 @@ function generate_jacobian(sys; sparse::Bool=false)
 end
 
 function _jacobian_code(sys, jac)
+    # Export only the out-of-place function and share repeated rate and energy terms.
     return first(ModelingToolkit.build_function(jac,
                 ModelingToolkit.unknowns(sys), ModelingToolkit.parameters(sys),
-                [ModelingToolkit.t_nounits]))
+                [ModelingToolkit.t_nounits]; cse=true, iip_config=(true, false)))
 end
