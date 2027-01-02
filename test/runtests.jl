@@ -17,6 +17,7 @@ else
     timed_include("test_bulk_kinetics.jl")
     timed_include("test_bulk_consistency.jl")
     timed_include("test_bulk_handlers.jl")
+    timed_include("test_bulk_volumes.jl")
     timed_include("test_config.jl")
     timed_include("test_stubs.jl")
     timed_include("test_validation.jl")
