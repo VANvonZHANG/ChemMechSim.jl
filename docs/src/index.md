@@ -1,7 +1,6 @@
 # ChemMechSim.jl
 
-ChemMechSim models gas chemistry, reactive surfaces, and fixed-volume bulk
-reactions in Julia. It uses ModelingToolkit, Catalyst, DynamicQuantities, and SciML.
+ChemMechSim models gas chemistry, reactive surfaces, and bulk reactions in Julia. It uses ModelingToolkit, Catalyst, DynamicQuantities, and SciML.
 
 > **Status:** Usable. Cantera-YAML (subset) mechanism parsing, per-reaction lowering to
 > unit-carrying ModelingToolkit `ODESystem`s, reaction-sharded analytic Jacobians, and the
@@ -13,7 +12,8 @@ reactions in Julia. It uses ModelingToolkit, Catalyst, DynamicQuantities, and Sc
 
 ## What you can do
 
-- [Solve a liquid reaction](bulk.md) without a gas or install multiple independent regions.
+- [Solve a liquid reaction](bulk.md) without gas, check reversible cycles or
+  track dilution and gas pressure as liquid volume changes.
 - **Parse** published mechanisms from Cantera-YAML — GRI-Mech 3.0, FFCM-2, Aramco 3.0,
   H2-O2 and custom subsets.
 - **Inspect what you solve**: every reaction lowers to a symbolic rate law with unit

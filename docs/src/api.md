@@ -39,6 +39,12 @@ LiquidPhase
 SolidPhase
 GenericBulkPhase
 bulk_instances
+Implicit
+Dynamic
+Reservoir
+PartialMolarVolume
+FixedPressure
+SharedPressure
 phases
 species
 reactions
@@ -122,6 +128,9 @@ amount
 concentration
 inventory
 volume
+pressure
+reservoir_exchange
+volume_event
 mole_fraction
 mass_fraction
 coverage

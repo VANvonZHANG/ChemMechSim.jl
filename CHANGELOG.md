@@ -21,7 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Set forward and reverse orders independently. Use `EquilibriumReverse` for
   concentration or activity constants. Inspect local rates with `bulk_rates`
   and reversible cycles with `check_thermodynamic_consistency`.
-
+- Choose implicit, finite or fixed-reservoir solvents. Track signed solvent
+  exchange, vary volume with time or composition, and stop at a minimum volume.
+  A gas can share its pressure with other phases and occupy the space left in
+  a vessel of fixed total volume.
 - Define liquid, solid and generic bulk phases with or without gas.
   [Bulk phases](docs/src/bulk.md) describes phase queries and instance IDs.
 - Solve independent fixed-volume bulk networks with `BatchReactor`. Query
