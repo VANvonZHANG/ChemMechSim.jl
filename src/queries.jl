@@ -52,7 +52,12 @@ function volume(sol; phase=nothing, instance=nothing, t=nothing)
                   if s.kind in (:gas, :bulk) && _matches_instance(s, phase, instance))
         isempty(ids) && throw(ArgumentError("no bulk volume for phase=$phase, instance=$instance"))
         length(ids) == 1 || throw(ArgumentError("ambiguous volume, specify a bulk instance"))
-        layout.bulk_volumes[only(ids)]
+        id = only(ids)
+        if isnothing(layout.bulk_volumes[id])
+            plan = _bulk_geometry(sol.prob.f.sys).plans[id]
+            return _observed_value(sol,_volume_name(plan),t)
+        end
+        layout.bulk_volumes[id]
     end
     if isnothing(fixed)
         V = sol.prob.f.sys.V
@@ -64,11 +69,23 @@ end
 "Local bulk concentration in mol/m³ or surface density in mol/m²."
 function concentration(sol, name; phase=nothing, instance=nothing, t=nothing)
     layout = state_layout(sol)
+    geom = _bulk_geometry(sol.prob.f.sys)
+    if !isnothing(geom)
+        fixed = [p for p in values(geom.plans) if _matches_instance(p,phase,instance) &&
+                 p.solvent isa Reservoir && p.solvent.species === Symbol(name)]
+        if !isempty(fixed)
+            length(fixed) == 1 && !any(s -> s.species == String(name) &&
+                _matches_instance(s,phase,instance),layout.slots) ||
+                throw(ArgumentError("ambiguous $name, specify an instance"))
+            c = only(fixed).concentration
+            return isnothing(t) ? fill(c,length(sol.t)) : c
+        end
+    end
     s = _select(layout, name; phase, instance)
     s.kind === :inventory && throw(ArgumentError("use inventory for a finite reservoir"))
     scale = if s.kind === :surface
         s.area
-    elseif s.kind === :gas && isnothing(layout.volume)
+    elseif !isnothing(geom) || (s.kind === :gas && isnothing(layout.volume))
         volume(sol; instance=s.instance, t)
     else
         _scale(layout, s)
@@ -86,6 +103,10 @@ end
 function _fraction(sol, name, by_mass; phase=nothing, instance=nothing, t=nothing)
     layout = state_layout(sol)
     s = _select(layout, name; phase, instance, kinds=(:gas, :bulk))
+    geom = _bulk_geometry(sol.prob.f.sys)
+    if !isnothing(geom) && !_complete(geom.plans[s.instance])
+        throw(ArgumentError("$(s.instance) fractions require complete composition"))
+    end
     members = s.kind === :gas ? values(layout.gas) :
         [a for a in layout.slots if a.kind === :bulk && a.instance === s.instance]
     weight(x) = by_mass ? x.weight : 1.0
@@ -103,3 +124,45 @@ mole_fraction(sol, name; kwargs...) = _fraction(sol, name, false; kwargs...)
 
 "Mass fraction within one bulk instance at saved times or at `t`."
 mass_fraction(sol, name; kwargs...) = _fraction(sol, name, true; kwargs...)
+
+function _observed_value(sol,name,t)
+    v = getproperty(sol.prob.f.sys,name)
+    return isnothing(t) ? sol[v] : sol(t;idxs=v)
+end
+
+function _selected_plan(sol,phase,instance)
+    state_layout(sol)
+    geom = _bulk_geometry(sol.prob.f.sys)
+    isnothing(geom) && throw(ArgumentError("expected a bulk installation"))
+    matches = [p for p in values(geom.plans) if _matches_instance(p,phase,instance)]
+    length(matches) == 1 || throw(ArgumentError("specify a unique bulk instance, got phase=$phase, instance=$instance"))
+    return only(matches),geom
+end
+
+"Current pressure in Pa of a bulk installation at saved times or at `t`."
+function pressure(sol; phase=nothing,instance=nothing,t=nothing)
+    plan,geom = _selected_plan(sol,phase,instance)
+    isnothing(plan.pressure) && throw(ArgumentError("$(plan.instance) has no current pressure model"))
+    return _observed_value(sol,_pressure_name(plan,geom),t)
+end
+
+"Solvent supply rate in mol/s and cumulative supply in mol. Positive values enter the system."
+function reservoir_exchange(sol; phase=nothing,instance=nothing,t=nothing)
+    plan,_ = _selected_plan(sol,phase,instance)
+    isnothing(plan.reservoir) && throw(ArgumentError("$(plan.instance) has no solvent reservoir"))
+    return (; rate=_observed_value(sol,_exchange_name(plan),t),
+            cumulative=_observed_value(sol,_supply_name(plan),t))
+end
+
+"Return the instance, time in s, volume in m³ and reason for a minimum-volume stop, or nothing."
+function volume_event(sol)
+    sol.retcode == ReturnCode.Terminated || return nothing
+    set = get(sol.prob.kwargs,:callback,nothing)
+    set isa CallbackSet || return nothing
+    for cb in set.continuous_callbacks
+        cb.affect_neg! isa _VolumeStop || continue
+        event = get(cb.affect_neg!.records,sol.stats,nothing)
+        isnothing(event) || return event
+    end
+    return nothing
+end

@@ -64,7 +64,7 @@ _reaction_sharded_supported_kinetics(kin) =
 "Reverse policies the reaction-sharded Jacobian can route through the lowering `_net_rate`.
  ExplicitReverse reuses the policy's own rate law; ThermoReverse reuses the opaque keq node."
 _reaction_sharded_supported_reverse(policy::ReverseRatePolicy) =
-    policy isa Irreversible || policy isa ExplicitReverse || policy isa ThermoReverse
+    policy isa Irreversible || (policy isa ExplicitReverse && policy.rate isa ElementaryArrhenius) || policy isa ThermoReverse
 
 _reaction_sharded_supports(rx::ReactionData) =
     _reaction_sharded_supported_kinetics(rx.kinetics) &&

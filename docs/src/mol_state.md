@@ -2,9 +2,12 @@
 
 定容气体、有限库存、表面吸附物和显式空位在求解器中各占一个 mol 槽位。定压气体原来就用 mol。温度仍用 K，压力仍用 Pa。固定浴和消元空位没有槽位。
 
-新增的[定容体相](bulk.md)也按 mol 积分。每份实例单独指定体积，物种槽位可用
+新增的[体相实例](bulk.md)也按 mol 积分。体积可以固定，也可以随时间或组成变化。物种槽位可用
 `state_index(r, :A; instance=:fine)` 查询。下表的完整气相浓度表要求适用于旧接口。
-新式实例输入允许省略初值为零的物种。
+新式实例允许省略初值为零的溶质。`Dynamic(:W)` 要求显式填写 W，即使初值为零。
+`Reservoir` 的累计交换量另占一行，允许为负，不属于动态物种槽位。
+设定 `total_volume` 后，气体占据扣除其余体相后的剩余容积。
+体积变化时直接用 `concentration` 查询即时浓度，切勿对 mol 方程额外扣减稀释项。
 
 ## 选择输入和体积
 
@@ -65,7 +68,8 @@ prob = ODEProblem(sys, raw, (0.,2.))
 
 - 回调和插值向量都按 mol 索引。2 L 箱内 50 mol/m³ 对应 0.1 mol。用 `u[i]/V > 25` 判断浓度，用 `integrator.u[i] = V*25` 写回 0.05 mol。给定 mol 的增量直接相加。定压时使用事件时刻的 `V = R*T*sum(n)/P`。可运行 `julia --project=. examples/demos/mol_state.jl` 检查跳变前后。
 - 重启前按旧系统的物理身份解码，按上表转换，再按新布局重排。温压另行复制。旧向量不能原样载入。
-- `simulate` 和 `build_problem` 的 `abstol` 接受标量、实际槽位顺序的向量或分层设置，例如 `(default=1e-10, phase=Dict(:gas=>1e-12), species=Dict(:A=>1e-14))`。物种优先，重名用 `(:phase,:instance,"A")` 三元组。定容浓度容差乘气体体积，库存容差乘参考体积，温压和定压 mol 容差不变。负值阈值使用同样换算。原始容差传 `abstol_basis=:mol`。两种入口的默认值一致，纯气相为 1e-6，含界面为 1e-18，均按上述规则换算。`solve(prob, alg)` 继承问题中的容差。若在 `solve` 中显式指定 `abstol`，它将以原始求解器单位覆盖问题的设置，可先用 `solver_abstol(r,tol)` 展开。
+- `simulate` 和 `build_problem` 的 `abstol` 接受标量、实际槽位顺序的向量或分层设置，例如 `(default=1e-10, phase=Dict(:gas=>1e-12), species=Dict(:A=>1e-14))`。物种优先，重名用 `(:phase,:instance,"A")` 三元组。定容浓度容差乘气体体积，库存容差乘参考体积，温压和定压 mol 容差不变。负值阈值使用同样换算。原始容差传 `abstol_basis=:mol`。两种入口的默认值一致，原有纯气相为 1e-6，含界面为 1e-18，均按上述规则换算。`solve(prob, alg)` 继承问题中的容差。若在 `solve` 中显式指定 `abstol`，它将以原始求解器单位覆盖问题的设置，可先用 `solver_abstol(r,tol)` 展开。
+- 新式体相的默认绝对容差为 1e-12 mol/m³，构造问题时按各实例初始体积换算成 mol，积分中保持不变。手动换算时用 `solver_abstol(r,tol; initial_volumes=u0.volumes)`。外库累计交换量的容差直接用 mol。
 - 固定几何下，令 D 为上表的对角换算矩阵。新 Jacobian 为 `D*J*inv(D)`，状态 VJP 为 `inv(D)'*J'*D'*λ`。对不影响 D 的参数，参数导数左乘 D。计算浓度目标时要除体积，几何、初值或观测量依赖参数时要对整个映射求导。分块稀疏 Jacobian 和参数 VJP 保持原适用范围。
 
 ## Catalyst

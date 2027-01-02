@@ -7,8 +7,7 @@
 [![Julia](https://img.shields.io/badge/Julia-1.12%2B-9558B2.svg)](https://julialang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
-ChemMechSim models gas chemistry, reactive surfaces, and fixed-volume bulk
-reactions in Julia.
+ChemMechSim models gas chemistry, reactive surfaces, and bulk reactions in Julia.
 
 > **Status:** Usable. Cantera-YAML (subset) mechanism parsing, per-reaction lowering to
 > unit-carrying ModelingToolkit `ODESystem`s, reaction-sharded analytic Jacobians, and the
@@ -24,8 +23,10 @@ Dynamic species now use **mol** in solver vectors. Fixed-volume gas input
 still uses mol/m³. See the [migration guide](docs/src/mol_state.md) and
 [2 L callback example](examples/demos/mol_state.jl) before reusing raw states.
 
-[Fixed-volume bulk reactions](docs/src/bulk.md) covers pure liquids and independent
-instances. Run the [liquid example](examples/demos/liquid_batch.jl) without a gas phase.
+The [bulk phase guide](docs/src/bulk.md) covers pure liquids and multiple
+instances. Run the [liquid example](examples/demos/liquid_batch.jl),
+[reversible reaction](examples/demos/bulk_kinetics.jl) or
+[solvent and volume example](examples/demos/bulk_volume.jl).
 
 ## Quick start
 

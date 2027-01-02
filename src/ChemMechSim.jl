@@ -70,11 +70,17 @@ include("interfaces/Interfaces.jl")
 import .Interfaces: initial_state, surface_rates, surface_coverages, diagnostics
 export initial_state, surface_rates, surface_coverages, diagnostics
 include("batch_inputs.jl")
+include("bulk_kinetics.jl")
+include("bulk_consistency.jl")
+export BulkReaction, BulkRate, BulkThermo, EquilibriumReverse, bulk_rates, check_thermodynamic_consistency
+include("bulk_geometry.jl")
+export Implicit, Dynamic, Reservoir, PartialMolarVolume, FixedPressure, SharedPressure
 include("bulk_reactor.jl")
 include("bulk_inputs.jl")
 import .Interfaces: coverage
 include("queries.jl")
 export amount, concentration, inventory, coverage, volume, mole_fraction, mass_fraction
+export pressure, reservoir_exchange, volume_event
 
 export lower_to_mtk, lower_reaction, rate_param, import_from_catalyst,
        ChemPhaseSystem, BatchReactor, convenience_config,

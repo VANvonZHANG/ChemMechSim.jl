@@ -79,10 +79,15 @@ needs_T(kin::AbstractFalloff) = true
 _needs_T(mech::Mechanism) =
     any(needs_T(rx.kinetics) || _reverse_needs_T(rx.reverse_policy) for rx in mech.reactions)
 _reverse_needs_T(::ThermoReverse) = true
+_reverse_needs_T(::EquilibriumReverse) = true
+_reverse_needs_T(rev::ExplicitReverse) = needs_T(rev.rate)
 _reverse_needs_T(::ReverseRatePolicy) = false
 
 "True iff any reaction in `mech` needs pressure (P-needing kinetics law, e.g. PLOG)."
-_needs_P(mech::Mechanism) = any(needs_P(rx.kinetics) for rx in mech.reactions)
+_needs_P(mech::Mechanism) =
+    any(rx -> needs_P(rx.kinetics) ||
+        (rx.reverse_policy isa ExplicitReverse && needs_P(rx.reverse_policy.rate)), mech.reactions) ||
+    any(sp -> sp.thermo isa BulkThermo && :P in sp.thermo.handler.dependencies, mech.species)
 
 "Mass-action product ∏ c[sid]^ν over a stoichiometry map."
 function _mass_action(stoich::Dict{SpeciesID,Float64}, cvar)
@@ -96,14 +101,14 @@ end
 "Symbolic NET rate for one reaction (forward minus reverse). All reactions lower through
  the direct MTK path, dispatching on kinetics type. `j` is the reaction index (for naming
  its rate parameters)."
-function lower_reaction(rx::ReactionData, mech::Mechanism, cvar, T, config::MechanismConfig, j::Int, ctx::RateCtx)
+function lower_reaction(rx::ReactionData, mech, cvar, T, config::MechanismConfig, j::Int, ctx::RateCtx)
     rx.reverse_policy isa Irreversible ||
         return _net_rate(rx, mech, cvar, T, j, ctx)            # ThermoReverse
     return direct_mtk_lowering(rx, mech, cvar, T, j, ctx)
 end
 
 "The lowering path: build the symbolic rate by dispatching on kinetics type."
-direct_mtk_lowering(rx::ReactionData, mech::Mechanism, cvar, T, j::Int, ctx::RateCtx) =
+direct_mtk_lowering(rx::ReactionData, mech, cvar, T, j::Int, ctx::RateCtx) =
     _direct_rate(rx.kinetics, rx, mech, cvar, T, j, ctx)
 
 "Elementary Arrhenius forward rate: k(T)·∏ reactants. k is a unit-bearing rate_param.
