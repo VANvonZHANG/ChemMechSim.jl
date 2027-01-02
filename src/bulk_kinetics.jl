@@ -179,6 +179,7 @@ end
 
 Return kf, kr, Kc when used, and forward, reverse and net progress in
 mol/(m³ s). Provide actual concentrations in phase declaration order.
+For gas, a supplied pressure must agree with the ideal gas law.
 """
 function bulk_rates(m::Mechanism, C::AbstractVector, T; phase=nothing, pressure=nothing)
     def = _definition(m,phase)
@@ -189,7 +190,10 @@ function bulk_rates(m::Mechanism, C::AbstractVector, T; phase=nothing, pressure=
     length(C) == length(def.species) || throw(ArgumentError("expected one concentration per species"))
     values_si = canonical.(C,Ref(ChemUnits.conc))
     all(x -> isfinite(x) && x >= 0, values_si) || throw(ArgumentError("invalid bulk concentrations"))
-    def === m && return gas_rates(m,values_si,T)
+    if def === m
+        _check_value(m.gas_id,"pressure",P,m.gas_constant*T*sum(values_si))
+        return gas_rates(m,values_si,T)
+    end
     c = Dict(s.id=>v for (s,v) in zip(def.species,values_si))
     k(kin) = kin isa BulkRate ? _evaluate_handler(kin.handler,T,P,c) : _numeric_k(kin,T,m.gas_constant,c)
     map(enumerate(def.reactions)) do (j,rx)
@@ -227,7 +231,12 @@ end
 
 
 function _numeric_k(kin::BulkRate,T,R,c)
-    return _evaluate_handler(kin.handler,T,R*T*sum(values(c)),c)
+    P = R*T*sum(values(c))
+    :P in kin.handler.dependencies && !(isfinite(P) && P > 0) &&
+        throw(ArgumentError("gas rate requires positive pressure"))
+    k = _evaluate_handler(kin.handler,T,P,c)
+    isfinite(k) && k >= 0 || throw(ArgumentError("invalid gas rate $k"))
+    return k
 end
 
 function _check_initial_handlers(m,def,u0,id,V,P)

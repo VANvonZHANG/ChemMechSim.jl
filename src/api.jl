@@ -154,7 +154,11 @@ function build_problem(phase::ChemPhaseSystem, u0::AbstractDict, tspan;
                          if haskey(values,Symbol("k_",j,"_A")))
         P = isnothing(layout.volume) ? something(P0,P_STD) :
             m.gas_constant*T0*sum(last(inputs[j]) for j in eachindex(layout.slots))/layout.volume
-        _phase_consistency(m,m,id,T0,phase.consistency; overrides,pressure=P)
+        concentrations = if any(_has_bulk_rate,m.reactions)
+            V = isnothing(layout.volume) ? V0 : layout.volume
+            Dict(species(m,s.species).id => last(inputs[j])/V for (j,s) in enumerate(layout.slots))
+        end
+        _phase_consistency(m,m,id,T0,phase.consistency; overrides,pressure=P,concentrations)
     end
     pairs = [inputs; params]
     strategy = _normalize_jac_strategy(jac, jac_chunked, jac_strategy)

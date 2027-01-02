@@ -24,6 +24,9 @@ end
     @test gibbs(m,:B,300.) ≈ -R_GAS*300log(3.) rtol=1e-12
     @test_throws "Gibbs" enthalpy(m,:B,300.)
     bad = local_model(registered(merge(law,(evaluate=(T,cB) -> -1.,))))
+    gas_bad = Mechanism(;species=species(bad),reactions=reactions(bad))
+    @test_throws "rate" gas_rates(gas_bad,[1.,0.],300.)
+    @test_throws "rate" build_problem(BatchReactor(gas_bad),Dict(:A=>1.,:B=>0.),(0.,1.))
     @test_throws "rate" build_problem(BatchReactor(bad),(0.,1.);temperature=300.,amounts=(A=1.,))
     r = BatchReactor(m;volume=0.002)
     for (T,cB) in ((270.,0.),(350.,1.))
@@ -46,6 +49,8 @@ end
 end
 
 @testset "Reverse strategies and gas equilibrium" begin
+    @test_throws "reverse" BulkReaction(sides.reactants,sides.products,simple,Irreversible(),
+                                          ReactionMeta(reverse_orders=Dict(7=>2.)))
     @test_throws "reverse" BulkReaction(;sides..., kinetics=simple, reversible=false, reverse_rate=simple)
     @test_throws "reverse" BulkReaction(;sides..., kinetics=simple, reversible=false, equilibrium_constant=direct)
     @test_throws "reverse" BulkReaction(;sides..., kinetics=simple, reverse_rate=simple, equilibrium_constant=direct)
@@ -62,6 +67,8 @@ end
     aq = local_model(registered(law))
     custom = Mechanism(;species=species(aq),reactions=reactions(aq))
     @test only(gas_rates(custom,[2.,1.],300.)).net ≈ 0.025 rtol=1e-12
+    @test_throws "pressure" bulk_rates(custom,[2.,1.],300.;pressure=1e5)
+    @test only(bulk_rates(custom,[2.,1.],300.;pressure=900R_GAS)).net ≈ 0.025 rtol=1e-12
     gas = BatchReactor(custom;volume=0.002)
     problem = build_problem(gas,Dict(:A=>2.,:B=>1.),(0.,1.))
     rhs = similar(problem.u0)

@@ -92,6 +92,12 @@ function _gas_pressure(id, n, R, T, V)
     return actual
 end
 
+function _check_value(id,label,given,actual)
+    isnothing(given) || isapprox(given,actual;rtol=1e-10) ||
+        throw(ArgumentError("$id $label $given conflicts with calculated $actual"))
+    return actual
+end
+
 function _bulk_composition(m, inst, V, ref, T, override)
     id = inst.id
     def = _definition(m, inst.phase)

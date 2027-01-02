@@ -45,19 +45,21 @@ function _equilibrium_cycles(def, constants)
     return cycles
 end
 
-function _consistency_rate(kin, T, P, R, A=nothing)
+function _consistency_rate(kin, T, P, R, concentrations, A=nothing)
     if kin isa ElementaryArrhenius
         rate = isnothing(A) ? kin : ElementaryArrhenius(A, kin.b, kin.Ea)
         return _numeric_k(rate, T, R, nothing)
     elseif kin isa BulkRate
         deps = kin.handler.dependencies
-        all(d -> d === :T || (d === :P && !isnothing(P)), deps) || return nothing
-        return _evaluate_handler(kin.handler, T, P, nothing)
+        :P in deps && isnothing(P) && return nothing
+        isnothing(concentrations) && any(d -> d ∉ (:T,:P),deps) && return nothing
+        return _evaluate_handler(kin.handler, T, P, concentrations)
     end
     return nothing
 end
 
-function _phase_consistency(m, def, id, T, mode; overrides=Dict(), reservoir=nothing, pressure=nothing)
+function _phase_consistency(m, def, id, T, mode; overrides=Dict(), reservoir=nothing, pressure=nothing,
+                            concentrations=nothing)
     mode in (:off, :warn, :error) || throw(ArgumentError("consistency mode must be :off, :warn or :error"))
     constants = Union{Nothing,Float64}[nothing for _ in def.reactions]
     comparisons, skipped = NamedTuple[], NamedTuple[]
@@ -66,6 +68,13 @@ function _phase_consistency(m, def, id, T, mode; overrides=Dict(), reservoir=not
         policy = rx.reverse_policy
         Kc = _check_equilibrium(m, def, rx, T, pressure, label)
         open = !isnothing(reservoir) && (haskey(rx.reactants,reservoir) || haskey(rx.products,reservoir))
+        if !isnothing(concentrations)
+            for kin in (rx.kinetics,policy isa ExplicitReverse ? policy.rate : nothing)
+                kin isa BulkRate || continue
+                k = _evaluate_handler(kin.handler,T,pressure,concentrations)
+                isfinite(k) && k >= 0 || throw(ArgumentError("$label invalid rate $k at $T K"))
+            end
+        end
         open && push!(skipped, (; reaction=j, reason=:open_reservoir))
         if policy isa Irreversible
             push!(skipped, (; reaction=j, reason=:irreversible))
@@ -76,8 +85,8 @@ function _phase_consistency(m, def, id, T, mode; overrides=Dict(), reservoir=not
                 push!(skipped, (; reaction=j, reason=:incompatible_orders))
                 continue
             end
-            kf = _consistency_rate(rx.kinetics, T, pressure, m.gas_constant, get(overrides,(id,j),nothing))
-            kr = _consistency_rate(policy.rate, T, pressure, m.gas_constant)
+            kf = _consistency_rate(rx.kinetics, T, pressure, m.gas_constant, concentrations, get(overrides,(id,j),nothing))
+            kr = _consistency_rate(policy.rate, T, pressure, m.gas_constant, concentrations)
             if isnothing(kf) || isnothing(kr)
                 push!(skipped, (; reaction=j, reason=:state_dependent_rates))
                 continue
@@ -121,7 +130,7 @@ function _phase_consistency(m, def, id, T, mode; overrides=Dict(), reservoir=not
         mode === :error && throw(ArgumentError(msg))
         @warn msg
     end
-    return (; id, temperature=T, pressure, concentration_scale=_CONSISTENCY_SCALE,
+    return (; id, temperature=T, pressure, concentrations, concentration_scale=_CONSISTENCY_SCALE,
             status, constants, cycles, comparisons, skipped)
 end
 

@@ -76,6 +76,12 @@ struct ReactionData
     kinetics::AbstractKinetics            # rate law (see kinetics.jl)
     reverse_policy::ReverseRatePolicy     # reversibility strategy
     meta::ReactionMeta
+
+    function ReactionData(reactants, products, kinetics, policy, meta)
+        policy isa Irreversible && !isempty(meta.reverse_orders) &&
+            throw(ArgumentError("irreversible reaction cannot specify reverse orders"))
+        new(reactants, products, kinetics, policy, meta)
+    end
 end
 
 function ReactionData(; reactants::Dict{SpeciesID,Float64},
@@ -99,8 +105,6 @@ function ReactionData(; reactants::Dict{SpeciesID,Float64},
     end
     isnothing(reversible) || reversible === !(policy isa Irreversible) ||
         throw(ArgumentError("reversible conflicts with the reverse strategy"))
-    policy isa Irreversible && !isempty(meta.reverse_orders) &&
-        throw(ArgumentError("irreversible reaction cannot specify reverse orders"))
     ReactionData(reactants, products, kinetics, policy, meta)
 end
 
