@@ -1,5 +1,3 @@
-"""Run the selected scientific checks and verify the Julia test transcript."""
-
 import html
 import os
 import re
@@ -32,13 +30,31 @@ def summaries(log):
         yield title.strip(), counts
 
 
-def verify(log, files, rows):
+def check_cases(log, cases):
+    expected = []
+    for name, case in sorted(cases.items()):
+        test = case["test"]
+        expected.append((f"{name}.explicit", test))
+        if test == "CT4":
+            expected.append((f"{name}.eliminate", test))
+    if re.findall(r"^M7 case (\S+) (\S+)", log, re.M) != expected:
+        raise ValueError("Cantera cases disagree with the mechanism inventory")
+
+
+def verify(log, files, rows, label=None):
     names = [name for name, _ in rows]
     if not names or log.count("Test Summary:") != len(names):
         raise ValueError("Missing or unreadable Julia test summaries")
     if any(int(c.get("Pass", 0)) != int(c["Total"]) or int(c["Total"]) == 0 for _, c in rows):
         raise ValueError("Incomplete Julia test group")
     if not files:
+        if names != CANTERA[label]:
+            raise ValueError(f"Unexpected Cantera groups for {label}: {names}")
+        if label == "m7/compare.jl":
+            from ruamel.yaml import YAML
+
+            cases = YAML(typ="safe").load(ROOT / "examples/mechanism/interfaces/cases.yaml")["cases"]
+            check_cases(log, cases)
         return
     for marker in ("Running", "Elapsed", "Completed"):
         observed = re.findall(rf"^{marker} test/(\S+)", log, re.M)
@@ -70,7 +86,7 @@ def run(label, cmd, files=()):
         rows.extend(summaries(log))
         if status:
             raise subprocess.CalledProcessError(status, cmd)
-        verify(log, files, rows)
+        verify(log, files, rows, label)
         result = "passed"
     finally:
         elapsed = time.monotonic() - start

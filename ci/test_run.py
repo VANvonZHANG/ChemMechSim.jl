@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import suites
-from run import run, summaries, verify
+from run import check_cases, run, summaries, verify
 
 
 class RunnerTests(unittest.TestCase):
@@ -55,6 +55,21 @@ Completed test/example.jl
                     log + "Expected group missing\n", log.replace("Test Summary:", "")):
             with self.subTest(log=bad), self.assertRaises(ValueError):
                 verify(bad, ["example.jl"], list(summaries(bad)))
+
+    def test_both_platinum_groups_are_required(self):
+        log = "Test Summary: | Pass Total Time\nPt isothermal | 28 28 45.8s\n"
+        with self.assertRaises(ValueError):
+            verify(log, [], list(summaries(log)), "platinum/runtests.jl")
+        log += "Test Summary: | Pass Total Time\nPt adiabatic | 60 60 17.0s\n"
+        verify(log, [], list(summaries(log)), "platinum/runtests.jl")
+
+    def test_all_cantera_balances(self):
+        cases = {"base": {"test": "CT4"}, "ozone": {"test": "CT6"}}
+        log = "M7 case base.explicit CT4\nM7 case base.eliminate CT4\nM7 case ozone.explicit CT6\n"
+        check_cases(log, cases)
+        for incomplete in (log.split("\n", 1)[1], log.replace("base.eliminate", "base.explicit")):
+            with self.assertRaises(ValueError):
+                check_cases(incomplete, cases)
 
     @patch.dict("os.environ", GITHUB_STEP_SUMMARY="")
     @patch("sys.stdout", new_callable=io.StringIO)

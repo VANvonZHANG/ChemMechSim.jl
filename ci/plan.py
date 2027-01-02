@@ -1,5 +1,3 @@
-"""Choose regression suites and verify the results against the plan."""
-
 import json
 import os
 import subprocess

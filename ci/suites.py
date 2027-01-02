@@ -1,11 +1,12 @@
-"""Map the default Pkg.test order to CI suites and serial Julia processes."""
-
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST = ROOT / "test"
-CANTERA = ("platinum/runtests.jl", "m7/compare.jl")
+CANTERA = {
+    "platinum/runtests.jl": ["Pt isothermal", "Pt adiabatic"],
+    "m7/compare.jl": ["Cantera 3.2.0"],
+}
 SUPPORT = {"timed_include.jl", "reference_csv.jl", "platinum/platinum.jl"}
 FAST = "units types thermo kinetics reaction species mechanism config stubs validation smoke lowering api"
 COMPAT = "types reaction species mechanism config smoke"
