@@ -1,0 +1,45 @@
+name: Set up Julia
+description: Restore the depot for one Julia version and dependency environment
+inputs:
+  project:
+    description: Dependency file for this job
+    default: Project.toml
+runs:
+  using: composite
+  steps:
+    - uses: julia-actions/setup-julia@v3
+      id: julia
+      with:
+        version: '1.12'
+    - id: depot
+      shell: bash
+      env:
+        PREFIX: julia-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.julia.outputs.julia-version }}-${{ github.job }}-${{ hashFiles('Project.toml', inputs.project) }}
+      run: |
+        depot=$(julia --startup-file=no -e 'print(first(DEPOT_PATH))')
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        {
+          echo "JULIA_CACHE_WEEK=$PREFIX-$(date -u +%G-%V)"
+          echo "JULIA_CACHE_DEPOT=$depot"
+          echo "JULIA_CACHE_PATHS<<EOF"
+          printf '%s\n' "$depot"/{registries,packages,artifacts,compiled,scratchspaces,logs}
+          echo EOF
+        } >> "$GITHUB_ENV"
+    - uses: actions/cache/restore@v5
+      id: cache
+      with:
+        key: ${{ env.JULIA_CACHE_WEEK }}-lookup
+        restore-keys: ${{ steps.depot.outputs.prefix }}-
+        path: ${{ env.JULIA_CACHE_PATHS }}
+    - shell: bash
+      env:
+        MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
+        VERSION: ${{ steps.julia.outputs.julia-version }}
+      run: |
+        echo "JULIA_CACHE_RESTORED=$MATCHED" >> "$GITHUB_ENV"
+        case "$MATCHED" in
+          '') result="miss" ;;
+          "$JULIA_CACHE_WEEK"*) result="restored this week" ;;
+          *) result="restored an earlier week" ;;
+        esac
+        echo "Julia $VERSION depot cache: $result" | tee -a "$GITHUB_STEP_SUMMARY"

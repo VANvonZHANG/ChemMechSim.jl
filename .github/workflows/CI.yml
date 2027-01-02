@@ -2,55 +2,84 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags: ['**']
   pull_request:
+  merge_group:
+  workflow_dispatch:
   schedule:
-    # PRs can restore the default branch cache. GitHub evicts idle caches after seven days.
     - cron: '17 3 * * 1,4'
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  JULIA_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  JULIA_NUM_PRECOMPILE_TASKS: '2'
 
 jobs:
+  plan:
+    name: Select regression suites
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+      macos: ${{ steps.plan.outputs.macos }}
+      cantera: ${{ steps.plan.outputs.cantera }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: python3 -m unittest discover -s ci -v
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 ci/plan.py
+
   test:
-    name: ${{ github.event_name == 'schedule' && 'Warm cache for Julia' || 'Julia' }} ${{ matrix.version }} - ${{ matrix.os }}
+    needs: plan
+    if: needs.plan.outputs.linux != 'docs'
+    name: Julia 1.12 - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.12']
         os: [ubuntu-latest, macos-latest]
+    env:
+      SUITES: ${{ matrix.os == 'ubuntu-latest' && needs.plan.outputs.linux || needs.plan.outputs.macos }}
+      CI_REASON: ${{ needs.plan.outputs.reason }}
+      CI_COVERAGE: 'true'
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v3
-      - uses: julia-actions/julia-buildpkg@v1
+      - uses: ./.github/actions/julia
       - uses: actions/setup-python@v6
-        if: github.event_name != 'schedule'
         with:
           python-version: '3.11'
-      - run: python3 -m pip install cantera==3.2.0 scipy==1.17.1
-        if: github.event_name != 'schedule'
-      - uses: julia-actions/julia-runtest@v1
-        with:
-          test_args: ${{ github.event_name == 'schedule' && '--warm-cache' || '' }}
+      - if: env.SUITES == 'full' || contains(env.SUITES, 'surface')
+        run: python3 -m pip install cantera==3.2.0 scipy==1.17.1
+      - run: python3 ci/run.py "$SUITES"
+      - uses: ./.github/actions/save-julia
 
   platinum:
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.cantera == 'true'
     name: Platinum kinetics vs Cantera
     runs-on: ubuntu-latest
     env:
-      OPENBLAS_NUM_THREADS: '1'
+      CI_REASON: ${{ needs.plan.outputs.reason }}
       M7_REFERENCE_DIR: ${{ github.workspace }}/build/cantera/reference
       M7_REPORT_DIR: ${{ github.workspace }}/build/cantera/report
     steps:
-      - uses: actions/checkout@v6
-      - uses: julia-actions/setup-julia@v3
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/julia
         with:
-          version: '1.12'
-      - uses: julia-actions/cache@v3
+          project: test/platinum/Project.toml
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -58,5 +87,16 @@ jobs:
       - run: julia --project=test/platinum -e 'using Pkg; Pkg.instantiate()'
       - name: Generate Cantera references once for CT3 through CT9
         run: python3 test/cantera_reference.py
-      - run: julia --project=test/platinum test/platinum/runtests.jl
-      - run: julia --project=test/platinum test/m7/compare.jl
+      - run: python3 ci/run.py cantera
+      - uses: ./.github/actions/save-julia
+
+  gate:
+    name: Scientific regression
+    if: always()
+    needs: [plan, test, platinum]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 ci/plan.py gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}

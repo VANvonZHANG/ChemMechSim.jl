@@ -1,0 +1,21 @@
+name: Save Julia depot
+description: Refresh the weekly cache when Julia installs new package versions
+runs:
+  using: composite
+  steps:
+    - id: snapshot
+      shell: bash
+      run: |
+        cd "$JULIA_CACHE_DEPOT/packages"
+        # Package directory names include the source tree slug, including test-only dependencies.
+        digest=$(printf '%s\n' */*/ | LC_ALL=C sort | shasum -a 256 | cut -d' ' -f1)
+        key="$JULIA_CACHE_WEEK-$digest"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        if [[ "$key" == "$JULIA_CACHE_RESTORED" ]]; then
+          echo "Julia depot unchanged. Reusing the restored cache." >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - uses: actions/cache/save@v5
+      if: steps.snapshot.outputs.key != env.JULIA_CACHE_RESTORED
+      with:
+        key: ${{ steps.snapshot.outputs.key }}
+        path: ${{ env.JULIA_CACHE_PATHS }}
