@@ -8,7 +8,7 @@
 
 Abstract supertype of the reversibility strategies: `Irreversible` (forward only),
 `ExplicitReverse` (an explicit reverse rate law), `ThermoReverse` (reverse rate from
-the thermodynamic equilibrium constant K_c(T)).
+the thermodynamic equilibrium constant K_c(T)), or `EquilibriumReverse` (given K).
 """
 abstract type ReverseRatePolicy end
 
@@ -23,23 +23,39 @@ end
 "Reverse rate derived from thermodynamic equilibrium constant K_c(T)."
 struct ThermoReverse <: ReverseRatePolicy end
 
+"""
+    EquilibriumReverse(value; basis)
+
+Use a positive constant or a function of temperature in K. Specify
+`:concentration` for Kc in SI or `:activity` for dimensionless K°.
+"""
+struct EquilibriumReverse{K} <: ReverseRatePolicy
+    value::K
+    basis::Symbol
+    function EquilibriumReverse(value; basis=nothing)
+        basis in (:activity, :concentration) ||
+            throw(ArgumentError("equilibrium basis must be :activity or :concentration"))
+        new{typeof(value)}(value, basis)
+    end
+end
+
 # —— Reaction metadata ——
 
 """
-    ReactionMeta(; duplicate=false, orders=Dict())
+    ReactionMeta(; duplicate=false, orders=Dict(), reverse_orders=Dict())
 
 Per-reaction bookkeeping: `duplicate` flags CHEMKIN-style duplicate reactions, and
 `orders` holds non-mass-action reaction orders keyed by `SpeciesID` (empty = plain
-mass action).
+mass action). `reverse_orders` overrides the powers on the reverse branch.
 """
 struct ReactionMeta
     duplicate::Bool
-    orders::Dict{SpeciesID,Float64}   # per-species kinetic-order overrides (the YAML
-                                      # `kinetic-order` key); empty = pure stoichiometry
+    orders::Dict{SpeciesID,Float64}
+    reverse_orders::Dict{SpeciesID,Float64}
 end
-ReactionMeta(; duplicate::Bool=false,
-               orders::Dict{SpeciesID,Float64}=Dict{SpeciesID,Float64}()) =
-    ReactionMeta(duplicate, orders)
+ReactionMeta(duplicate, orders) = ReactionMeta(duplicate, orders, Dict{SpeciesID,Float64}())
+ReactionMeta(; duplicate::Bool=false, orders=Dict(), reverse_orders=Dict()) =
+    ReactionMeta(duplicate, orders, reverse_orders)
 
 # —— Reaction data ——
 
@@ -65,9 +81,27 @@ end
 function ReactionData(; reactants::Dict{SpeciesID,Float64},
                         products::Dict{SpeciesID,Float64},
                         kinetics::AbstractKinetics,
-                        reverse_policy::ReverseRatePolicy=Irreversible(),
+                        reverse_policy::Union{Nothing,ReverseRatePolicy}=nothing,
+                        reversible=nothing, reverse_rate=nothing, equilibrium_constant=nothing,
                         meta::ReactionMeta=ReactionMeta())
-    ReactionData(reactants, products, kinetics, reverse_policy, meta)
+    count(!isnothing, (reverse_policy, reverse_rate, equilibrium_constant)) <= 1 ||
+        throw(ArgumentError("choose only one reverse policy, reverse rate or equilibrium constant"))
+    policy = if !isnothing(reverse_policy)
+        reverse_policy
+    elseif !isnothing(reverse_rate)
+        ExplicitReverse(reverse_rate)
+    elseif !isnothing(equilibrium_constant)
+        equilibrium_constant isa EquilibriumReverse ||
+            throw(ArgumentError("use EquilibriumReverse(value; basis) for the equilibrium constant"))
+        equilibrium_constant
+    else
+        reversible === true ? ThermoReverse() : Irreversible()
+    end
+    isnothing(reversible) || reversible === !(policy isa Irreversible) ||
+        throw(ArgumentError("reversible conflicts with the reverse strategy"))
+    policy isa Irreversible && !isempty(meta.reverse_orders) &&
+        throw(ArgumentError("irreversible reaction cannot specify reverse orders"))
+    ReactionData(reactants, products, kinetics, policy, meta)
 end
 
 "Per-species rate-law powers: `meta.orders` overrides the stoichiometric coefficient
@@ -97,3 +131,21 @@ end
  no way to state N directly (the scalar `kinetic-order` form was evaluated and rejected:
  P3 grilling, 2026-11-09)."
 effective_order(rx::ReactionData) = sum(values(rate_powers(rx)))
+
+
+"Reaction within a single phase, specified by local species IDs."
+const BulkReaction = ReactionData
+
+_reverse_powers(rx) = isempty(rx.meta.reverse_orders) ? rx.products : merge(rx.products, rx.meta.reverse_orders)
+_delta_nu(rx) = sum(values(rx.products)) - sum(values(rx.reactants))
+
+function _compatible_orders(rx)
+    isempty(rx.meta.orders) && isempty(rx.meta.reverse_orders) && return true
+    forward = merge(rx.reactants, rx.meta.orders)
+    reverse = _reverse_powers(rx)
+    return all(union(keys(forward), keys(reverse))) do id
+        change = get(reverse,id,0.) - get(forward,id,0.)
+        net = get(rx.products,id,0.) - get(rx.reactants,id,0.)
+        isapprox(change, net; atol=1e-12, rtol=1e-12)
+    end
+end

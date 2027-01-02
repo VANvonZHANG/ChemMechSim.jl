@@ -29,17 +29,21 @@ struct _BulkDefinition{K} <: AbstractBulkPhase
     species::Vector{SpeciesData}
     reactions::Vector{ReactionData}
     state::NamedTuple
+    standard_concentration::Union{Nothing,Float64}
 
-    function _BulkDefinition{K}(id; species, reactions=ReactionData[], state=(;)) where K
+    function _BulkDefinition{K}(id; species, reactions=ReactionData[], state=(;),
+                                standard_concentration=nothing) where K
         name = _phase_id(id, "phase id")
         isempty(species) && throw(ArgumentError("phase $id needs at least one species"))
         ids = _species_ids(id, species)
         for (j, rx) in enumerate(reactions)
-            for side in (rx.reactants, rx.products, rx.meta.orders), sid in keys(side)
+            for side in (rx.reactants, rx.products, rx.meta.orders, rx.meta.reverse_orders), sid in keys(side)
                 sid in ids || throw(ArgumentError("phase $id reaction $j references unknown species id $sid"))
             end
         end
-        new{K}(name, collect(SpeciesData, species), collect(ReactionData, reactions), deepcopy(state))
+        c0 = isnothing(standard_concentration) ? nothing :
+            Interfaces._positive(standard_concentration, ChemUnits.conc, "$id standard_concentration")
+        new{K}(name, collect(SpeciesData, species), collect(ReactionData, reactions), deepcopy(state), c0)
     end
 end
 
